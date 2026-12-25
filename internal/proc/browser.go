@@ -33,7 +33,11 @@ func OpenBrowser(url string) error {
 		return nil
 	}
 	if !ok {
-		name, args = browserCommand(runtime.GOOS, os.Getenv("SystemRoot"), url)
+		if runtime.GOOS == "android" {
+			name, args = androidBrowserCommand(url, exec.LookPath)
+		} else {
+			name, args = browserCommand(runtime.GOOS, os.Getenv("SystemRoot"), url)
+		}
 	}
 	return startBrowser(Command(name, args...))
 }
@@ -115,4 +119,21 @@ func browserCommand(goos, systemRoot, url string) (string, []string) {
 	default:
 		return "xdg-open", []string{url}
 	}
+}
+
+// androidBrowserCommand picks termux-open-url when installed (Termux), and
+// falls back to Android's Activity Manager (am) when running as a root module.
+func androidBrowserCommand(url string, look func(string) (string, error)) (string, []string) {
+	if _, err := look("termux-open-url"); err == nil {
+		return "termux-open-url", []string{url}
+	}
+	for _, am := range []string{"/system/bin/am", "am"} {
+		if path, err := look(am); err == nil {
+			if path == "" {
+				path = am
+			}
+			return path, []string{"start", "--user", "0", "-a", "android.intent.action.VIEW", "-d", url}
+		}
+	}
+	return "termux-open-url", []string{url}
 }

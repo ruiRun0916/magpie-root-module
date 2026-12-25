@@ -19,7 +19,7 @@ func MemLimit() (int64, string) { return MemLimitAt(runtime.GOOS, "/") }
 
 // MemLimitAt is MemLimit for goos with its files under root, for tests.
 func MemLimitAt(goos, root string) (int64, string) {
-	if goos != "linux" {
+	if goos != "linux" && goos != "android" {
 		return 0, ""
 	}
 	var limit int64

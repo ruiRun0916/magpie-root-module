@@ -67,7 +67,7 @@ func usableMemoryOn(goos string, limit func() (int64, string), total func() int6
 	}
 	// Linux's MemTotal is read by limit already: what it couldn't read,
 	// the computer's memory doesn't stand in for
-	if goos == "linux" {
+	if goos == "linux" || goos == "android" {
 		return 0, ""
 	}
 	if n := total(); n > 0 {

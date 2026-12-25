@@ -450,7 +450,7 @@ func lanHostsAt(as []ifaceAddr) []string {
 	var all, lan []net.IP
 	for _, a := range as {
 		all = append(all, a.IP)
-		if !hostOnlyBridge(a.Name) {
+		if !hostOnlyBridge(a.Name) && !cellularIface(a.Name) {
 			lan = append(lan, a.IP)
 		}
 	}
@@ -829,6 +829,19 @@ func lanGuard(next http.Handler) http.Handler {
 			return
 		}
 		remote := !local(r)
+		if remote {
+			if fn := PeerFilter.Load(); fn != nil {
+				var ip net.IP
+				if ap, ok := peerAddr(r); ok {
+					ip = net.IP(ap.AsSlice())
+				}
+				if err := (*fn)(ip); err != nil {
+					log.Printf("refused %s %s from %s: %v", r.Method, r.URL.Path, PeerText(r), err)
+					http.Error(w, err.Error(), http.StatusForbidden)
+					return
+				}
+			}
+		}
 		if !remote && rebound(r) {
 			log.Printf("refused %s %s: a web page reached loopback under the name %q", r.Method, r.URL.Path, r.Host)
 			writeError(w, provider.Chat, http.StatusForbidden, "magpie doesn't answer a browser that reached it as "+r.Host+" (a web site's name pointed at this computer): call it as localhost or 127.0.0.1, or send an enabled gateway key")

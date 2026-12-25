@@ -119,6 +119,8 @@ func helpFor(args []string) string {
 		return claudeCodeUsage
 	case "settings":
 		return settingsUsage
+	case "android-gateway":
+		return androidGatewayUsage
 	case "list":
 		cmd = "ls"
 	case "account":

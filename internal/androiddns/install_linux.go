@@ -22,6 +22,9 @@ const etcResolvConf = "/etc/resolv.conf"
 // linux. Anywhere /etc/resolv.conf names a server, or that isn't Android,
 // nothing changes.
 func Install() {
+	if onAndroid() {
+		installCACerts()
+	}
 	if dial := dialFor(etcResolvConf, onAndroid(), termuxResolvConf()); dial != nil {
 		// a build with cgo asks libc, which goes to netd itself and never
 		// calls this; only Go's own resolver does

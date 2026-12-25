@@ -1,0 +1,6 @@
+id=magpie_gateway
+name=Magpie AI Gateway
+version=@VERSION@
+versionCode=@VERSION_CODE@
+author=Magpie
+description=Lightweight system-level AI gateway with hotspot sharing toggle and clean local WebUI.

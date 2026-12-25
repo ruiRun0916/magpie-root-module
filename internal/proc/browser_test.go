@@ -131,3 +131,28 @@ func TestOpenBrowserRefusesASwitch(t *testing.T) {
 		t.Fatalf("started %q, want the three links", started)
 	}
 }
+
+func TestAndroidBrowserCommandFallback(t *testing.T) {
+	url := "https://example.com/oauth?state=1"
+	have := func(m map[string]string) func(string) (string, error) {
+		return func(name string) (string, error) {
+			if p, ok := m[name]; ok {
+				return p, nil
+			}
+			return "", errors.New("not found")
+		}
+	}
+	if name, args := androidBrowserCommand(url, have(map[string]string{"termux-open-url": "/data/data/com.termux/files/usr/bin/termux-open-url", "/system/bin/am": "/system/bin/am"})); name != "termux-open-url" || !slices.Equal(args, []string{url}) {
+		t.Fatalf("with termux-open-url: got %q %q", name, args)
+	}
+	wantAM := []string{"start", "--user", "0", "-a", "android.intent.action.VIEW", "-d", url}
+	if name, args := androidBrowserCommand(url, have(map[string]string{"/system/bin/am": "/system/bin/am"})); name != "/system/bin/am" || !slices.Equal(args, wantAM) {
+		t.Fatalf("with /system/bin/am only: got %q %q", name, args)
+	}
+	if name, args := androidBrowserCommand(url, have(map[string]string{"am": "/system/bin/am"})); name != "/system/bin/am" || !slices.Equal(args, wantAM) {
+		t.Fatalf("with am on PATH: got %q %q", name, args)
+	}
+	if name, args := androidBrowserCommand(url, have(map[string]string{})); name != "termux-open-url" || !slices.Equal(args, []string{url}) {
+		t.Fatalf("with neither: got %q %q", name, args)
+	}
+}

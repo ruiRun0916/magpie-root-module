@@ -560,6 +560,9 @@ func run(args []string) error {
 	if len(args) > 0 && args[0] == "healthcheck" {
 		return healthcheck(args[1:]) // every few seconds in a container: nothing else
 	}
+	if len(args) > 0 && args[0] == "android-gateway" {
+		return androidGatewayDispatch(args[1:])
+	}
 	if len(args) > 0 && args[0] == "heap" {
 		// the running magpie's heap profile: asks it, and moves nothing here
 		return heapCmd(args[1:])

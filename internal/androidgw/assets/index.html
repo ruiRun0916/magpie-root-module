@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f4f4f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f0f10" media="(prefers-color-scheme: dark)">
+<title>Magpie Gateway</title>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="topbar-title">
+      <span class="status-dot" id="topDot" aria-hidden="true"></span>
+      <h1>Magpie Gateway</h1>
+    </div>
+    <div class="topbar-actions">
+      <button type="button" class="btn-ghost btn-sm" id="langToggle" aria-label="Language">EN</button>
+      <button type="button" class="btn-ghost btn-sm" id="refreshBtn" data-i18n="refresh">刷新</button>
+    </div>
+  </header>
+
+  <main class="content">
+    <section id="tab-gateway" class="tab-panel active"></section>
+    <section id="tab-accounts" class="tab-panel"></section>
+    <section id="tab-keys" class="tab-panel"></section>
+    <section id="tab-models" class="tab-panel"></section>
+  </main>
+
+  <nav class="tabbar" role="tablist">
+    <button type="button" class="tab-btn active" data-tab="gateway" role="tab" aria-selected="true" data-i18n="tabGateway">网关</button>
+    <button type="button" class="tab-btn" data-tab="accounts" role="tab" aria-selected="false" data-i18n="tabAccounts">账号</button>
+    <button type="button" class="tab-btn" data-tab="keys" role="tab" aria-selected="false" data-i18n="tabKeys">密钥</button>
+    <button type="button" class="tab-btn" data-tab="models" role="tab" aria-selected="false" data-i18n="tabModels">模型</button>
+  </nav>
+</div>
+
+<div id="modalBackdrop" class="modal-backdrop" hidden>
+  <div class="modal-sheet" role="dialog" aria-modal="true" id="modalSheet">
+    <div class="modal-head">
+      <h2 id="modalTitle"></h2>
+      <button type="button" class="btn-ghost btn-sm" id="modalClose" data-i18n="close">关闭</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>

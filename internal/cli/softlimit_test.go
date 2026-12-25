@@ -137,6 +137,15 @@ func TestUsableMemoryEachOS(t *testing.T) {
 			"sys/fs/cgroup/user.slice/memory.max": "max\n",
 		}, 8 * gib, "MemTotal"},
 		{"Linux with nothing read", "linux", nil, 0, ""},
+		{"Android cgroup v2", "android", map[string]string{
+			"proc/meminfo":     meminfo,
+			"proc/self/cgroup": "0::/system.slice/magpie.service\n",
+			"sys/fs/cgroup/system.slice/magpie.service/memory.max": "2147483648\n",
+		}, 2 * gib, "cgroup"},
+		{"Android MemTotal", "android", map[string]string{
+			"proc/meminfo": meminfo,
+		}, 8 * gib, "MemTotal"},
+		{"Android with nothing read", "android", nil, 0, ""},
 		{"macOS", "darwin", nil, 16 * gib, "the computer's memory"},
 		{"Windows", "windows", nil, 16 * gib, "the computer's memory"},
 	} {
@@ -150,7 +159,7 @@ func TestUsableMemoryEachOS(t *testing.T) {
 
 // This computer's own reading is known on each system magpie ships for.
 func TestUsableMemoryHere(t *testing.T) {
-	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" && runtime.GOOS != "windows" {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" && runtime.GOOS != "android" && runtime.GOOS != "windows" {
 		t.Skip("no reader on", runtime.GOOS)
 	}
 	if n, why := usableMemory(); n <= 0 || why == "" {

@@ -1,0 +1,9 @@
+{
+  "name": "Magpie Gateway",
+  "short_name": "Magpie",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f4f5",
+  "theme_color": "#f4f4f5"
+}
