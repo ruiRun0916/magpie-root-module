@@ -164,6 +164,10 @@ func androidGatewayCtl(args []string) error {
 		return androidCtlAPI(args[1:])
 	case "open-url":
 		return androidCtlOpenURL(args[1:])
+	case "check-updates":
+		return androidCtlCheckUpdates()
+	case "download-update":
+		return androidCtlDownloadUpdate(args[1:])
 	default:
 		return fmt.Errorf("unknown ctl subcommand %q\n\n%s", args[0], strings.TrimRight(androidGatewayUsage, "\n"))
 	}
@@ -413,4 +417,139 @@ func androidCtlOpenURL(args []string) error {
 		return fmt.Errorf("refusing non-http(s) URL: %q", string(raw))
 	}
 	return proc.OpenBrowser(u.String())
+}
+
+const (
+	moduleUpdateJSONURL = "https://raw.githubusercontent.com/ruiRun0916/magpie-root-module/main/update.json"
+	upstreamReleaseURL  = "https://api.github.com/repos/yetone/magpie-releases/releases/latest"
+)
+
+func httpGetJSON(client *http.Client, target string) (map[string]any, error) {
+	req, err := http.NewRequest(http.MethodGet, target, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "magpie-android-root-module")
+	req.Header.Set("Accept", "application/json")
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	var out map[string]any
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func androidCtlCheckUpdates() error {
+	c := &http.Client{Timeout: 12 * time.Second}
+	res := map[string]any{
+		"module":   map[string]any{"ok": false},
+		"upstream": map[string]any{"ok": false},
+	}
+
+	if m, err := httpGetJSON(c, moduleUpdateJSONURL); err == nil {
+		res["module"] = map[string]any{
+			"ok":          true,
+			"version":     m["version"],
+			"versionCode": m["versionCode"],
+			"zipUrl":      m["zipUrl"],
+			"changelog":   m["changelog"],
+		}
+	} else {
+		res["module"] = map[string]any{"ok": false, "error": err.Error()}
+	}
+
+	if u, err := httpGetJSON(c, upstreamReleaseURL); err == nil {
+		res["upstream"] = map[string]any{
+			"ok":      true,
+			"version": u["tag_name"],
+			"name":    u["name"],
+			"url":     u["html_url"],
+		}
+	} else {
+		res["upstream"] = map[string]any{"ok": false, "error": err.Error()}
+	}
+
+	b, _ := json.Marshal(res)
+	_, _ = os.Stdout.Write(append(b, '\n'))
+	return nil
+}
+
+func androidCtlDownloadUpdate(args []string) error {
+	outPath := ""
+	for i := 0; i < len(args); i++ {
+		if v, ok, err := parseFlagValue(args, &i, "--file"); err != nil {
+			return err
+		} else if ok {
+			outPath = strings.TrimSpace(v)
+			continue
+		}
+		return fmt.Errorf("unknown argument %q", args[i])
+	}
+	if outPath == "" {
+		return errors.New("download-update requires --file <path>")
+	}
+	c := &http.Client{Timeout: 180 * time.Second}
+	m, err := httpGetJSON(c, moduleUpdateJSONURL)
+	if err != nil {
+		return fmt.Errorf("fetch update.json: %w", err)
+	}
+	zipURL, _ := m["zipUrl"].(string)
+	if !strings.HasPrefix(zipURL, "https://github.com/ruiRun0916/magpie-root-module/") {
+		return fmt.Errorf("refusing unexpected zipUrl: %q", zipURL)
+	}
+	req, err := http.NewRequest(http.MethodGet, zipURL, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("User-Agent", "magpie-android-root-module")
+	resp, err := c.Do(req)
+	if err != nil {
+		return fmt.Errorf("download zip: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("download zip: HTTP %d", resp.StatusCode)
+	}
+	if err := os.MkdirAll(filepath.Dir(outPath), 0o700); err != nil {
+		return err
+	}
+	tmp := outPath + ".part"
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	n, err := io.Copy(f, io.LimitReader(resp.Body, 200<<20))
+	closeErr := f.Close()
+	if err != nil {
+		_ = os.Remove(tmp)
+		return fmt.Errorf("save zip: %w", err)
+	}
+	if closeErr != nil {
+		_ = os.Remove(tmp)
+		return closeErr
+	}
+	if n < 1024 {
+		_ = os.Remove(tmp)
+		return fmt.Errorf("downloaded file too small (%d bytes)", n)
+	}
+	if err := os.Rename(tmp, outPath); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	out, _ := json.Marshal(map[string]any{
+		"ok":          true,
+		"version":     m["version"],
+		"versionCode": m["versionCode"],
+		"size":        n,
+		"file":        outPath,
+	})
+	_, _ = os.Stdout.Write(append(out, '\n'))
+	return nil
 }

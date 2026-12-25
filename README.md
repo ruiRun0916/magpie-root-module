@@ -12,7 +12,14 @@
 ## 核心特性
 
 - **原版界面与完整功能**：OAuth / 订阅账号登录、预设与自定义服务商、路由组、密钥管理、模型列表、调用统计、插件与隐私脱敏全部与原版 Magpie 浏览器界面一致。
-- **Rust 系统级守护（`magpie-ctl supervise`）**：等待 `sys.boot_completed=1` 后自启、超过 2 MiB 自动轮转日志、指数退避重启（2s → 5s → 10s → 30s）、默认 `GOMEMLIMIT=128MiB` / `GOGC=50` / `GOMAXPROCS=2`，并尝试写入 `oom_score_adj=-500`。
+- **轻量快捷复制面板（`<>` WebUI）**：单文件零依赖（~16 KB），一键复制 **API 地址**（OpenAI `/v1`、Anthropic、Gemini，本机与热点/局域网）、**API Key**（支持显示/隐藏/复制/新建）、**可搜索模型名**，内置**热点共享开关**与**双源更新检查**。
+- **高稳定 Rust 守护（`magpie-ctl supervise`）**：
+  - 等待 `sys.boot_completed=1` 后自启；基于 `/proc/sys/kernel/random/boot_id` 自动清理跨重启残留停止标记。
+  - **10 秒看门狗**：持续探测原版 UI（`/manifest.json`）与网关 TCP 端口，卡死连续失败 6 次（60s）自动重启；崩溃指数退避重启（2s → 5s → 10s → 30s）。
+  - 超过 2 MiB 自动轮转日志，默认 `GOMEMLIMIT=128MiB` / `GOGC=50` / `GOMAXPROCS=2`，持续维护守护与子进程 `oom_score_adj=-500`。
+- **双源更新**：
+  - **模块更新（`ruiRun0916/magpie-root-module`）**：`module.prop` 内置 `updateJson`，Magisk/KernelSU/APatch 管理器可直接显示更新按钮；面板内亦支持一键检查并下载刷入（`magpie-ctl self-update`）。
+  - **原版上游更新（`yetone/magpie-releases`）**：面板内实时查询最新原版版本并提供跳转链接；仓库通过 `.github/workflows/sync-upstream.yml` 每日自动检查上游新版本。
 - **热点共享与防火墙**：
   - 默认关闭：仅监听 `127.0.0.1:3425`。
   - 开启后：调用 `magpie lan on` 自动生成 `sk-magpie-...` 密钥并热重绑，同时由 Rust `magpie-ctl` 下发 `iptables`/`ip6tables` `MAGPIE_IN` 链。
@@ -28,10 +35,10 @@
 
 1. 从 [Releases](https://github.com/ruiRun0916/magpie-root-module/releases) 下载 `magpie-root-module-<version>-arm64.zip`（或自行构建）。
 2. 在 Magisk / KernelSU / APatch 中选择「从本地安装」刷入并重启。
-3. **打开原版 Magpie 浏览器界面**：
-   - **KernelSU / APatch**：点击模块卡片「WebUI」（自动跳转至原版 `http://127.0.0.1:3430/?k=<token>`）。
-   - **Magisk**：点击「操作（Action）」，自动确保服务启动并拉起默认浏览器打开原版界面。
-   - 或手动访问 `http://127.0.0.1:3430`，输入 `/data/adb/magpie/web.token` 中的 32 位访问令牌。
+3. **模块卡片两个按钮**：
+   - **左侧 `▶`（Action）**：自动确保服务启动并在浏览器中直接打开 **原版 Magpie 浏览器界面**（`http://127.0.0.1:3430/?k=<token>`）。
+   - **右侧 `<>`（WebUI）**：打开轻量快捷复制面板，快速复制 API 地址、API Key、模型名，开关热点共享与检查双源更新。
+   - 也可以随时在浏览器手动访问 `http://127.0.0.1:3430`，输入 `/data/adb/magpie/web.token` 中的 32 位访问令牌。
 
 ## 客户端 API 接入
 

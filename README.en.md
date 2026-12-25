@@ -12,7 +12,14 @@ A flashable Android root module (`id=magpie_gateway`) built on [yetone/magpie](h
 ## Features
 
 - **Full original Web UI & gateway**: OAuth/subscription sign-ins, presets & custom API providers, routing groups, keys, models, usage stats, plugins, and privacy masking all work natively.
-- **Rust supervisor (`magpie-ctl supervise`)**: waits for `sys.boot_completed=1`, rotates logs above 2 MiB, restarts with exponential backoff (2s → 5s → 10s → 30s), applies `GOMEMLIMIT=128MiB` / `GOGC=50` / `GOMAXPROCS=2`, and sets `oom_score_adj=-500` best-effort.
+- **Lightweight quick-copy panel (`<>` WebUI)**: single-file zero-dependency UI (~16 KB) for one-tap copying of **API URLs** (OpenAI `/v1`, Anthropic, Gemini — local & hotspot/LAN), **API Keys** (mask/reveal/copy/create), and **searchable model names**, plus **hotspot toggles** and **dual update checks**.
+- **High-stability Rust supervisor (`magpie-ctl supervise`)**:
+  - Waits for `sys.boot_completed=1` and clears stale `stopped` markers across reboots using `/proc/sys/kernel/random/boot_id`.
+  - **10s watchdog**: probes the original UI (`/manifest.json`) and gateway TCP port, restarting hung processes after 6 consecutive failures (60s), with exponential backoff (2s → 5s → 10s → 30s) on crash.
+  - Rotates logs above 2 MiB, applies `GOMEMLIMIT=128MiB` / `GOGC=50` / `GOMAXPROCS=2`, and continuously refreshes `oom_score_adj=-500`.
+- **Dual updates**:
+  - **Module updates (`ruiRun0916/magpie-root-module`)**: native manager updates via `updateJson` in `module.prop`, plus in-panel check and one-tap `magpie-ctl self-update`.
+  - **Original upstream updates (`yetone/magpie-releases`)**: in-panel latest release check & link, plus daily automated checks via `.github/workflows/sync-upstream.yml`.
 - **Hotspot sharing & firewall**:
   - Off by default (`127.0.0.1:3425` only).
   - On: invokes `magpie lan on` (creating a default `sk-magpie-...` key and rebinding live) and reconciles the root `iptables`/`ip6tables` `MAGPIE_IN` chain.
@@ -23,9 +30,9 @@ A flashable Android root module (`id=magpie_gateway`) built on [yetone/magpie](h
 
 1. Download `magpie-root-module-<version>-arm64.zip` from [Releases](https://github.com/ruiRun0916/magpie-root-module/releases) (or build from source).
 2. Flash it in Magisk (v24–v28+), KernelSU / KernelSU Next, or APatch and reboot.
-3. **Open the original Magpie Web UI**:
-   - **KernelSU / APatch**: tap **WebUI** on the module card (redirects straight to `http://127.0.0.1:3430/?k=<token>`).
-   - **Magisk**: tap **Action** to ensure the daemon is running and open the authenticated original Web UI in your browser.
+3. **Two buttons on the module card**:
+   - **Left `▶` (Action)**: ensures the daemon is running and opens the **original Magpie Web UI** in your browser (`http://127.0.0.1:3430/?k=<token>`).
+   - **Right `<>` (WebUI)**: opens the lightweight quick-copy panel to copy API URLs, API Keys, and model names, toggle hotspot sharing, and check dual updates.
    - Or open `http://127.0.0.1:3430` manually and enter the token in `/data/adb/magpie/web.token`.
 
 ## CLI Control (Rust `magpie-ctl`, root)

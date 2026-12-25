@@ -1,6 +1,6 @@
 [package]
 name = "magpie-rootctl"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 description = "Android root module supervisor, firewall manager, and CLI controller for Magpie"
 license = "MIT"

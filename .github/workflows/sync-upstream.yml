@@ -1,0 +1,40 @@
+name: Check Upstream Magpie Updates
+
+on:
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Check yetone/magpie-releases latest version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          LATEST=$(gh api repos/yetone/magpie-releases/releases/latest --jq '.tag_name' 2>/dev/null || echo "")
+          URL=$(gh api repos/yetone/magpie-releases/releases/latest --jq '.html_url' 2>/dev/null || echo "")
+          echo "Upstream latest: ${LATEST} (${URL})"
+          if [ -z "$LATEST" ]; then
+            echo "Could not fetch upstream release; skipping."
+            exit 0
+          fi
+          TITLE="上游更新提醒: Magpie ${LATEST}"
+          EXISTING=$(gh issue list --state open --search "in:title \"${TITLE}\"" --json number --jq 'length')
+          if [ "${EXISTING:-0}" -gt 0 ]; then
+            echo "Issue already exists for ${LATEST}."
+            exit 0
+          fi
+          gh issue create --title "$TITLE" --body "检测到原版上游仓库 [yetone/magpie](https://github.com/yetone/magpie) 发布新版本：**${LATEST}**。
+
+- 发布说明：${URL}
+- 同步方式：合并上游 `main` 分支后，推送新的 `android-v*` 标签即可自动构建并推送模块更新（`update.json` 会自动同步，手机端模块卡片会出现更新按钮）。"

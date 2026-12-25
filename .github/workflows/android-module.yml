@@ -66,23 +66,20 @@ jobs:
           cat > /tmp/release-notes.md <<EOF
           ## Magpie Android Root Module ${MOD_VER}
 
-          保留 **100% 原版 Magpie 浏览器 Web 界面**（\`magpie web --gateway\`），并使用 **静态链接 Rust 控制与守护程序（\`magpie-ctl\`）** 管理开机自启、日志轮转、热点共享开关与 root \`iptables\`/\`ip6tables\` \`MAGPIE_IN\` 防火墙。
+          保留 **100% 原版 Magpie 浏览器 Web 界面**（\`magpie web --gateway\`），并使用 **静态链接 Rust 控制与守护程序（\`magpie-ctl\`）** 管理开机自启、10 秒看门狗保活、日志轮转、热点共享开关与 root \`iptables\`/\`ip6tables\` \`MAGPIE_IN\` 防火墙。
 
           ### 兼容环境
           - **Magisk v24–v28+**、**KernelSU / KernelSU Next**、**APatch**
           - 架构：**\`arm64\`**（\`arm64-v8a\`）
 
-          ### 刷入与使用
-          1. 下载下方 \`magpie-root-module-${MOD_VER}-arm64.zip\`，在 Magisk / KernelSU / APatch 中选择「从本地安装」刷入并重启。
-          2. **打开原版 Magpie Web UI**：
-             - **KernelSU / APatch**：在模块列表点击「WebUI」（自动跳转至原版 \`http://127.0.0.1:3430\`）。
-             - **Magisk**：在模块列表点击「操作（Action）」，自动启动服务并用浏览器打开已鉴权的原版界面。
-             - 或手动访问 \`http://127.0.0.1:3430\` 并输入 \`/data/adb/magpie/web.token\` 中的访问令牌。
-          3. **默认本机 API 地址**：\`http://127.0.0.1:3425\`（OpenAI \`/v1\`、Anthropic、Gemini）。
-          4. **热点共享开关（Rust \`magpie-ctl\`）**：
-             - 开启并仅限热点设备：\`su -c "magpie-ctl hotspot on --hotspot-only"\`
-             - 开启并允许全部局域网：\`su -c "magpie-ctl hotspot on --lan-all"\`
-             - 关闭共享：\`su -c "magpie-ctl hotspot off"\`
+          ### 两个按钮的用途
+          - **左侧播放按钮（\`▶\` / \`action.sh\`）**：自动拉起服务并在浏览器中直接打开 **原版 Magpie Web UI**（\`http://127.0.0.1:3430\`）。
+          - **右侧 \`<>\` 按钮（WebUI 快捷复制页）**：轻量零依赖本地面板，一键复制 **API 地址**（OpenAI \`/v1\`、Anthropic、Gemini，本机与热点/局域网）、**API Key**（支持显示/复制/新建）、**可搜索模型名**、开关**热点共享**与检查**双源更新**（本模块 + 原版 Magpie 上游）。
+
+          ### 稳定性与双源更新
+          - **开机自启与看门狗**：基于 \`boot_id\` 自动清理跨重启残留停止标记；\`magpie-ctl supervise\` 每 10 秒检查 UI 与网关端口，卡死自动重启并维持 \`oom_score_adj = -500\`。
+          - **模块更新**：\`module.prop\` 内置 \`updateJson\`，管理器可直接显示更新按钮；面板内亦支持一键检查并下载刷入。
+          - **原版上游更新**：面板内实时查询 \`yetone/magpie-releases\` 最新版本；仓库每日自动检查上游新版本。
 
           ### 校验信息（SHA-256）
           \`\`\`text
@@ -101,3 +98,32 @@ jobs:
               --title "Magpie Android Root Module ${MOD_VER}" \
               --notes-file /tmp/release-notes.md
           fi
+
+      - name: Update update.json on main
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+          MOD_VER: ${{ steps.ver.outputs.mod_ver }}
+        run: |
+          VC_RAW=$(printf '%s' "$MOD_VER" | sed -E 's/^v//' | cut -d- -f1)
+          _maj=$(printf '%s' "$VC_RAW" | cut -d. -f1 | tr -cd '0-9')
+          _min=$(printf '%s' "$VC_RAW" | cut -d. -f2 | tr -cd '0-9')
+          _pat=$(printf '%s' "$VC_RAW" | cut -d. -f3 | tr -cd '0-9')
+          VC=$((_maj * 10000 + _min * 100 + _pat))
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout main
+          cat > update.json <<EOF
+          {
+            "version": "${MOD_VER}",
+            "versionCode": ${VC},
+            "zipUrl": "https://github.com/ruiRun0916/magpie-root-module/releases/download/${TAG}/magpie-root-module-${MOD_VER}-arm64.zip",
+            "changelog": "https://raw.githubusercontent.com/ruiRun0916/magpie-root-module/main/CHANGELOG.md"
+          }
+          EOF
+          git add update.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(android): update update.json to ${MOD_VER}"
+            git push origin main
+          fi
+

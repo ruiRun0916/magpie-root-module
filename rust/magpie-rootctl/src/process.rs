@@ -38,6 +38,29 @@ pub fn read_pid(path: &Path) -> Option<i32> {
     fs::read_to_string(path).ok()?.trim().parse::<i32>().ok()
 }
 
+pub fn read_boot_id() -> String {
+    fs::read_to_string("/proc/sys/kernel/random/boot_id")
+        .unwrap_or_default()
+        .trim()
+        .to_string()
+}
+
+pub fn read_rss_bytes(pid: i32) -> u64 {
+    if pid <= 0 {
+        return 0;
+    }
+    let Ok(text) = fs::read_to_string(format!("/proc/{pid}/statm")) else {
+        return 0;
+    };
+    let Some(pages_str) = text.split_whitespace().nth(1) else {
+        return 0;
+    };
+    let Ok(pages) = pages_str.parse::<u64>() else {
+        return 0;
+    };
+    pages.saturating_mul(4096)
+}
+
 pub fn kill_pid_file(path: &Path, needle: &str) {
     if let Some(pid) = read_pid(path) {
         if pid_alive_with_needle(pid, needle) {

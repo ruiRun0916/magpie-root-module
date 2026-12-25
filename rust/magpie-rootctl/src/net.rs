@@ -22,11 +22,58 @@ impl HotspotClient {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NetEndpoint {
+    pub interface: String,
+    pub ip: String,
+    pub kind: &'static str,
+    pub url: String,
+}
+
+impl NetEndpoint {
+    pub fn to_json(&self) -> String {
+        format!(
+            r#"{{"interface":"{}","ip":"{}","kind":"{}","url":"{}"}}"#,
+            crate::config::json_escape(&self.interface),
+            crate::config::json_escape(&self.ip),
+            self.kind,
+            crate::config::json_escape(&self.url)
+        )
+    }
+}
+
 fn has_digits_suffix(name: &str, prefix: &str) -> bool {
     match name.strip_prefix(prefix) {
         Some(rest) if !rest.is_empty() => rest.bytes().all(|b| b.is_ascii_digit()),
         _ => false,
     }
+}
+
+pub fn is_cellular_iface(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    for p in [
+        "rmnet",
+        "r_rmnet",
+        "v4-rmnet",
+        "ccmni",
+        "cc2mni",
+        "ccemni",
+        "seth_lte",
+        "pdp",
+        "umts_router",
+        "svnet",
+        "hisi_rmnet",
+        "dummy",
+        "p2p",
+        "aware_data",
+        "epdg",
+        "iwlan",
+    ] {
+        if n == p || n.starts_with(p) {
+            return true;
+        }
+    }
+    false
 }
 
 pub fn is_hotspot_iface(name: &str) -> bool {
@@ -45,6 +92,85 @@ pub fn is_hotspot_iface(name: &str) -> bool {
 pub fn is_usb_tether_iface(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
     n.starts_with("rndis") || has_digits_suffix(&n, "usb") || has_digits_suffix(&n, "ncm")
+}
+
+fn classify_endpoint(name: &str, ip: &str, has_dedicated_hotspot: bool) -> &'static str {
+    let n = name.to_ascii_lowercase();
+    if is_hotspot_iface(&n) {
+        "hotspot"
+    } else if is_usb_tether_iface(&n) {
+        "usb_tether"
+    } else if !has_dedicated_hotspot && n.starts_with("wlan") && ip == "192.168.43.1" {
+        "hotspot"
+    } else if n.starts_with("tailscale") || ip.starts_with("100.") {
+        "tailscale"
+    } else if n.starts_with("wlan") || n.starts_with("wl") {
+        "wifi"
+    } else {
+        "other"
+    }
+}
+
+fn kind_rank(kind: &str) -> u8 {
+    match kind {
+        "hotspot" => 0,
+        "usb_tether" => 1,
+        "wifi" => 2,
+        "tailscale" => 3,
+        _ => 4,
+    }
+}
+
+pub fn list_endpoints(gw_port: u16) -> Vec<NetEndpoint> {
+    let Some(ip_bin) = crate::firewall::find_in_path("ip") else {
+        return Vec::new();
+    };
+    let Ok(out) = Command::new(ip_bin)
+        .args(["-4", "-o", "addr", "show", "up"])
+        .output()
+    else {
+        return Vec::new();
+    };
+    if !out.status.success() {
+        return Vec::new();
+    }
+    parse_ip_addr_output(&String::from_utf8_lossy(&out.stdout), gw_port)
+}
+
+pub fn parse_ip_addr_output(text: &str, gw_port: u16) -> Vec<NetEndpoint> {
+    let mut raw: Vec<(String, String)> = Vec::new();
+    for line in text.lines() {
+        // e.g. "12: ap0    inet 192.168.43.1/24 brd ..."
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        if fields.len() < 4 || fields[2] != "inet" {
+            continue;
+        }
+        let iface = fields[1].split('@').next().unwrap_or(fields[1]);
+        if iface == "lo" || is_cellular_iface(iface) || iface.starts_with("docker") || iface.starts_with("veth") {
+            continue;
+        }
+        let ip = fields[3].split('/').next().unwrap_or(fields[3]);
+        if ip.starts_with("127.") || ip.starts_with("169.254.") || ip.is_empty() {
+            continue;
+        }
+        raw.push((iface.to_string(), ip.to_string()));
+    }
+    let has_dedicated_hotspot = raw.iter().any(|(i, _)| is_hotspot_iface(i));
+    let mut eps: Vec<NetEndpoint> = raw
+        .into_iter()
+        .map(|(interface, ip)| {
+            let kind = classify_endpoint(&interface, &ip, has_dedicated_hotspot);
+            let url = format!("http://{ip}:{gw_port}");
+            NetEndpoint {
+                interface,
+                ip,
+                kind,
+                url,
+            }
+        })
+        .collect();
+    eps.sort_by_key(|e| (kind_rank(e.kind), e.interface.clone()));
+    eps
 }
 
 pub fn read_hotspot_clients() -> Vec<HotspotClient> {
@@ -87,6 +213,11 @@ pub fn parse_arp_table(table: &str) -> Vec<HotspotClient> {
     out
 }
 
+pub fn tcp_port_open(port: u16) -> bool {
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    TcpStream::connect_timeout(&addr, Duration::from_secs(1)).is_ok()
+}
+
 pub fn ui_healthy(ui_port: u16) -> bool {
     let addr = SocketAddr::from(([127, 0, 0, 1], ui_port));
     let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_secs(2)) else {
@@ -109,6 +240,46 @@ pub fn ui_healthy(ui_port: u16) -> bool {
         return false;
     };
     first_line.contains(" 200 ") || first_line.contains(" 304 ")
+}
+
+pub fn fetch_models(gw_port: u16, bearer_key: Option<&str>) -> Vec<String> {
+    let addr = SocketAddr::from(([127, 0, 0, 1], gw_port));
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_secs(2)) else {
+        return Vec::new();
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+    let auth_hdr = match bearer_key {
+        Some(k) if !k.is_empty() => format!("Authorization: Bearer {k}\r\n"),
+        _ => String::new(),
+    };
+    let req = format!(
+        "GET /v1/models HTTP/1.1\r\nHost: 127.0.0.1:{gw_port}\r\n{auth_hdr}Connection: close\r\n\r\n"
+    );
+    if stream.write_all(req.as_bytes()).is_err() {
+        return Vec::new();
+    }
+    let mut raw = Vec::new();
+    let _ = stream.take(1024 * 1024).read_to_end(&mut raw);
+    let text = String::from_utf8_lossy(&raw);
+    let body = text
+        .split_once("\r\n\r\n")
+        .map(|(_, b)| b)
+        .unwrap_or(&text);
+    let Some(data_pos) = body.find("\"data\"") else {
+        return Vec::new();
+    };
+    let rest = &body[data_pos..];
+    let mut ids = Vec::new();
+    for obj in crate::config::split_top_level_objects(rest) {
+        if let Some(id) = crate::config::json_string_field(&obj, "id") {
+            if !id.is_empty() && !ids.contains(&id) {
+                ids.push(id);
+            }
+        }
+    }
+    ids.sort();
+    ids
 }
 
 pub fn open_url(url: &str) -> Result<String, String> {
@@ -164,5 +335,22 @@ IP address       HW type     Flags       HW address            Mask     Device
         let got = parse_arp_table(sample);
         assert_eq!(got.len(), 1);
         assert_eq!(got[0].interface, "wlan0");
+    }
+
+    #[test]
+    fn parse_ip_endpoints_skips_cellular_and_sorts_hotspot_first() {
+        let sample = "\
+1: lo    inet 127.0.0.1/8 scope host lo\\       valid_lft forever
+2: rmnet_data0    inet 10.22.33.44/24 scope global rmnet_data0\\       valid_lft forever
+3: wlan0    inet 192.168.1.50/24 brd 192.168.1.255 scope global wlan0\\       valid_lft forever
+4: ap0    inet 192.168.43.1/24 brd 192.168.43.255 scope global ap0\\       valid_lft forever
+5: rndis0    inet 192.168.42.129/24 brd 192.168.42.255 scope global rndis0\\       valid_lft forever
+";
+        let eps = parse_ip_addr_output(sample, 3425);
+        assert_eq!(eps.len(), 3);
+        assert_eq!(eps[0].kind, "hotspot");
+        assert_eq!(eps[0].url, "http://192.168.43.1:3425");
+        assert_eq!(eps[1].kind, "usb_tether");
+        assert_eq!(eps[2].kind, "wifi");
     }
 }

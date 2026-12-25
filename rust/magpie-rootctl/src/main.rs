@@ -14,6 +14,9 @@ use config::{android_ssl_cert_dir, json_escape, write_atomic_0600, ModuleConfig}
 
 const MAX_LOG_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_TAIL_BYTES: u64 = 64 * 1024;
+const WATCHDOG_INTERVAL: Duration = Duration::from_secs(10);
+const WATCHDOG_GRACE: Duration = Duration::from_secs(45);
+const WATCHDOG_FAIL_LIMIT: u32 = 6; // 60s unresponsive -> restart
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -27,11 +30,15 @@ fn main() -> ExitCode {
         "stop" => cmd_stop(&cfg),
         "restart" => cmd_restart(&cfg),
         "status" => cmd_status(&cfg, rest),
+        "quick-info" => cmd_quick_info(&cfg),
+        "create-key" => cmd_create_key(&cfg, rest),
         "hotspot" => cmd_hotspot(&cfg, rest),
         "web-info" => cmd_web_info(&cfg),
         "gen-token" => cmd_gen_token(rest),
         "open" => cmd_open(&cfg),
         "open-url" => cmd_open_url(rest),
+        "check-updates" => cmd_check_updates(&cfg),
+        "self-update" => cmd_self_update(&cfg),
         "firewall" => cmd_firewall(&cfg, rest),
         "clients" => cmd_clients(),
         "logs" => cmd_logs(&cfg, rest),
@@ -55,7 +62,10 @@ fn usage_text() -> &'static str {
     "usage: magpie-ctl <command>
   start | stop | restart | status [--json]
   supervise [--now]
+  quick-info
+  create-key [name]
   hotspot [on|off|status] [--hotspot-only|--lan-all]
+  check-updates | self-update
   web-info
   gen-token --file <path>
   open | open-url <url>
@@ -117,7 +127,7 @@ fn cmd_supervise(cfg: &ModuleConfig, args: &[String]) -> Result<(), String> {
     if cfg.disable_file().exists() {
         return Ok(());
     }
-    if !skip_boot && (!cfg.auto_start || cfg.stop_file().exists()) {
+    if !skip_boot && (!cfg.auto_start || cfg.stopped_in_current_boot()) {
         return Ok(());
     }
     cfg.ensure_dirs().map_err(|e| format!("ensure dirs: {e}"))?;
@@ -130,11 +140,13 @@ fn cmd_supervise(cfg: &ModuleConfig, args: &[String]) -> Result<(), String> {
             return Ok(());
         }
     }
-    let _ = fs::write(cfg.sup_pid_file(), format!("{}\n", std::process::id()));
+    let self_pid = std::process::id();
+    let _ = fs::write(cfg.sup_pid_file(), format!("{self_pid}\n"));
+    process::set_oom_score_adj(self_pid, -500);
 
     let mut backoff_secs = 2u64;
     loop {
-        if cfg.disable_file().exists() || cfg.stop_file().exists() {
+        if cfg.disable_file().exists() || cfg.stopped_in_current_boot() {
             break;
         }
         let token = process::ensure_token(&cfg.token_file())
@@ -158,38 +170,87 @@ fn cmd_supervise(cfg: &ModuleConfig, args: &[String]) -> Result<(), String> {
         let started = Instant::now();
         let mut child = Command::new(cfg.magpie_bin());
         child
-            .args([
-                "web",
-                "--addr",
-                &cfg.ui_addr(),
-                "--no-open",
-                "--gateway",
-            ])
+            .args(["web", "--addr", &cfg.ui_addr(), "--no-open", "--gateway"])
             .stdin(Stdio::null())
             .stdout(Stdio::from(log_out))
             .stderr(Stdio::from(log_err));
         apply_common_env(&mut child, cfg, &token);
 
-        let mut child = child
-            .spawn()
-            .map_err(|e| format!("spawn {}: {e}", cfg.magpie_bin().display()))?;
+        let mut child = match child.spawn() {
+            Ok(c) => c,
+            Err(e) => {
+                append_log(cfg, &format!("spawn failed: {e}; retrying in {backoff_secs}s"));
+                thread::sleep(Duration::from_secs(backoff_secs));
+                backoff_secs = match backoff_secs {
+                    2 => 5,
+                    5 => 10,
+                    _ => 30,
+                };
+                continue;
+            }
+        };
         let cpid = child.id();
         let _ = fs::write(cfg.pid_file(), format!("{cpid}\n"));
         process::set_oom_score_adj(cpid, -500);
 
-        let status = child.wait();
-        let _ = fs::remove_file(cfg.pid_file());
+        let mut fail_streak = 0u32;
+        let mut restarted_by_watchdog = false;
+        let exit_desc = loop {
+            thread::sleep(WATCHDOG_INTERVAL);
+            if cfg.disable_file().exists() || cfg.stopped_in_current_boot() {
+                let _ = process::signal_pid(cpid as i32, process::SIGTERM);
+                let _ = child.wait();
+                break "stopped".to_string();
+            }
+            match child.try_wait() {
+                Ok(Some(status)) => break status.to_string(),
+                Ok(None) => {
+                    // Periodically re-pin oom_score_adj in case Android resets it.
+                    process::set_oom_score_adj(self_pid, -500);
+                    process::set_oom_score_adj(cpid, -500);
 
-        if cfg.disable_file().exists() || cfg.stop_file().exists() {
+                    if started.elapsed() >= WATCHDOG_GRACE {
+                        let cur_gw_port = cfg.read_effective_gateway_port();
+                        let ok = net::ui_healthy(cfg.ui_port) && net::tcp_port_open(cur_gw_port);
+                        if ok {
+                            fail_streak = 0;
+                        } else {
+                            fail_streak += 1;
+                            if fail_streak >= WATCHDOG_FAIL_LIMIT {
+                                restarted_by_watchdog = true;
+                                append_log(
+                                    cfg,
+                                    &format!(
+                                        "watchdog: unresponsive for {}s (ui:{} gw:{}); restarting pid {cpid}",
+                                        fail_streak * 10,
+                                        cfg.ui_port,
+                                        cur_gw_port
+                                    ),
+                                );
+                                let _ = process::signal_pid(cpid as i32, process::SIGTERM);
+                                thread::sleep(Duration::from_secs(3));
+                                let _ = child.kill();
+                                let _ = child.wait();
+                                break "watchdog-restart".to_string();
+                            }
+                        }
+                    }
+                }
+                Err(e) => break format!("wait error: {e}"),
+            }
+        };
+
+        let _ = fs::remove_file(cfg.pid_file());
+        if cfg.disable_file().exists() || cfg.stopped_in_current_boot() {
             break;
         }
-        if started.elapsed() >= Duration::from_secs(60) {
+        if restarted_by_watchdog || started.elapsed() >= Duration::from_secs(60) {
             backoff_secs = 2;
         }
-        let code = status
-            .map(|s| s.to_string())
-            .unwrap_or_else(|e| e.to_string());
-        append_log(cfg, &format!("magpie web exited ({code}); restarting in {backoff_secs}s"));
+        append_log(
+            cfg,
+            &format!("magpie web exited ({exit_desc}); restarting in {backoff_secs}s"),
+        );
         thread::sleep(Duration::from_secs(backoff_secs));
         backoff_secs = match backoff_secs {
             2 => 5,
@@ -239,8 +300,7 @@ fn cmd_start(cfg: &ModuleConfig) -> Result<(), String> {
 }
 
 fn cmd_stop(cfg: &ModuleConfig) -> Result<(), String> {
-    let _ = fs::create_dir_all(cfg.run_dir());
-    let _ = fs::write(cfg.stop_file(), b"1\n");
+    cfg.mark_stopped_current_boot();
     process::kill_pid_file(&cfg.sup_pid_file(), "supervise");
     process::kill_pid_file(&cfg.pid_file(), "web");
     if !cfg.disable_firewall {
@@ -279,7 +339,11 @@ fn cmd_status(cfg: &ModuleConfig, args: &[String]) -> Result<(), String> {
     } else if running {
         println!(
             "running pid={} ui=http://{} gateway=http://127.0.0.1:{} lan={} hotspotOnly={} clients={}",
-            if pid > 0 { pid.to_string() } else { "unknown".into() },
+            if pid > 0 {
+                pid.to_string()
+            } else {
+                "unknown".into()
+            },
             cfg.ui_addr(),
             gw_port,
             if lan { "on" } else { "off" },
@@ -291,6 +355,86 @@ fn cmd_status(cfg: &ModuleConfig, args: &[String]) -> Result<(), String> {
         return Err("not running".into());
     }
     Ok(())
+}
+
+fn cmd_quick_info(cfg: &ModuleConfig) -> Result<(), String> {
+    let (version, version_code) = cfg.read_module_prop();
+    let running = net::ui_healthy(cfg.ui_port);
+    let gw_port = cfg.read_effective_gateway_port();
+    let gw_up = running && net::tcp_port_open(gw_port);
+    let pid = process::read_pid(&cfg.pid_file()).unwrap_or(0);
+    let rss = if running { process::read_rss_bytes(pid) } else { 0 };
+    let lan = cfg.read_lan_enabled();
+    let hotspot_only = cfg.read_hotspot_only();
+    let local_key = cfg.read_local_key_required();
+    let token = cfg.read_token().unwrap_or_default();
+    let ui_url = if token.is_empty() {
+        format!("http://{}", cfg.ui_addr())
+    } else {
+        format!("http://{}/?k={}", cfg.ui_addr(), token)
+    };
+
+    let keys = cfg.read_caller_keys();
+    let first_enabled_secret = keys.iter().find(|k| !k.off).map(|k| k.secret.as_str());
+    let models = if gw_up {
+        net::fetch_models(gw_port, first_enabled_secret)
+    } else {
+        Vec::new()
+    };
+    let endpoints = net::list_endpoints(gw_port);
+    let clients = net::read_hotspot_clients();
+
+    let keys_json: Vec<String> = keys.iter().map(|k| k.to_json()).collect();
+    let models_json: Vec<String> = models
+        .iter()
+        .map(|m| format!("\"{}\"", json_escape(m)))
+        .collect();
+    let ep_json: Vec<String> = endpoints.iter().map(|e| e.to_json()).collect();
+    let clients_json: Vec<String> = clients.iter().map(|c| c.to_json()).collect();
+
+    println!(
+        r#"{{"running":{},"gatewayUp":{},"pid":{},"rssBytes":{},"version":"{}","versionCode":{},"uiAddr":"{}","uiUrl":"{}","gatewayPort":{},"localUrl":"http://127.0.0.1:{}","lan":{},"hotspotOnly":{},"localKey":{},"endpoints":[{}],"keys":[{}],"models":[{}],"clients":[{}]}}"#,
+        running,
+        gw_up,
+        pid,
+        rss,
+        json_escape(&version),
+        version_code,
+        json_escape(&cfg.ui_addr()),
+        json_escape(&ui_url),
+        gw_port,
+        gw_port,
+        lan,
+        hotspot_only,
+        local_key,
+        ep_json.join(","),
+        keys_json.join(","),
+        models_json.join(","),
+        clients_json.join(",")
+    );
+    Ok(())
+}
+
+fn cmd_create_key(cfg: &ModuleConfig, args: &[String]) -> Result<(), String> {
+    let name = args
+        .first()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("Android");
+    let token = cfg.read_token().unwrap_or_default();
+    let mut cmd = Command::new(cfg.magpie_bin());
+    cmd.args(["gateway-key", "add", name]);
+    apply_common_env(&mut cmd, cfg, &token);
+    let out = cmd
+        .output()
+        .map_err(|e| format!("run magpie gateway-key add: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "gateway-key add failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    cmd_quick_info(cfg)
 }
 
 fn cmd_hotspot(cfg: &ModuleConfig, args: &[String]) -> Result<(), String> {
@@ -325,9 +469,7 @@ fn cmd_hotspot(cfg: &ModuleConfig, args: &[String]) -> Result<(), String> {
         let mut cmd = Command::new(cfg.magpie_bin());
         cmd.args(["lan", if on { "on" } else { "off" }]);
         apply_common_env(&mut cmd, cfg, &token);
-        let out = cmd
-            .output()
-            .map_err(|e| format!("run magpie lan: {e}"))?;
+        let out = cmd.output().map_err(|e| format!("run magpie lan: {e}"))?;
         if !out.status.success() {
             return Err(format!(
                 "magpie lan failed: {}",
@@ -352,6 +494,73 @@ fn cmd_hotspot(cfg: &ModuleConfig, args: &[String]) -> Result<(), String> {
         clients_json.join(",")
     );
     Ok(())
+}
+
+fn cmd_check_updates(cfg: &ModuleConfig) -> Result<(), String> {
+    let token = cfg.read_token().unwrap_or_default();
+    let mut cmd = Command::new(cfg.magpie_bin());
+    cmd.args(["android-gateway", "ctl", "check-updates"]);
+    apply_common_env(&mut cmd, cfg, &token);
+    let out = cmd
+        .output()
+        .map_err(|e| format!("run check-updates: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "check-updates failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    print!("{}", String::from_utf8_lossy(&out.stdout));
+    Ok(())
+}
+
+fn cmd_self_update(cfg: &ModuleConfig) -> Result<(), String> {
+    cfg.ensure_dirs().map_err(|e| format!("ensure dirs: {e}"))?;
+    let zip_path = cfg.tmp_dir().join("magpie-update.zip");
+    let token = cfg.read_token().unwrap_or_default();
+
+    let mut dl = Command::new(cfg.magpie_bin());
+    dl.args([
+        "android-gateway",
+        "ctl",
+        "download-update",
+        "--file",
+        &zip_path.to_string_lossy(),
+    ]);
+    apply_common_env(&mut dl, cfg, &token);
+    let out = dl.output().map_err(|e| format!("download update: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "download failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+
+    let z = zip_path.to_string_lossy().into_owned();
+    let installers: [(&str, &[&str]); 3] = [
+        ("ksud", &["module", "install", &z]),
+        ("apd", &["module", "install", &z]),
+        ("magisk", &["--install-module", &z]),
+    ];
+    for (bin_name, args) in installers {
+        if let Some(bin_path) = firewall::find_in_path(bin_name) {
+            let status = Command::new(bin_path)
+                .args(args)
+                .output()
+                .map_err(|e| format!("run {bin_name}: {e}"))?;
+            let _ = fs::remove_file(&zip_path);
+            if status.status.success() {
+                println!(r#"{{"ok":true,"installer":"{bin_name}","reboot":true}}"#);
+                return Ok(());
+            }
+            return Err(format!(
+                "{bin_name} install failed: {}",
+                String::from_utf8_lossy(&status.stderr).trim()
+            ));
+        }
+    }
+    let _ = fs::remove_file(&zip_path);
+    Err("no root module installer found (ksud/apd/magisk)".into())
 }
 
 fn cmd_web_info(cfg: &ModuleConfig) -> Result<(), String> {

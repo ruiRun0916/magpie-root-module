@@ -20,6 +20,44 @@ pub struct ModuleConfig {
     pub disable_firewall: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallerKey {
+    pub id: String,
+    pub name: String,
+    pub secret: String,
+    pub lan: bool,
+    pub off: bool,
+}
+
+impl CallerKey {
+    pub fn masked(&self) -> String {
+        let s = self.secret.trim();
+        if s.len() <= 10 {
+            return "••••".to_string();
+        }
+        let end = &s[s.len().saturating_sub(6)..];
+        if let Some(_) = s.strip_prefix("sk-magpie-key-") {
+            format!("sk-magpie-key-…{end}")
+        } else if s.len() > 12 {
+            format!("{}…{}", &s[..6], &s[s.len() - 4..])
+        } else {
+            format!("…{}", &s[s.len() - 4..])
+        }
+    }
+
+    pub fn to_json(&self) -> String {
+        format!(
+            r#"{{"id":"{}","name":"{}","secret":"{}","masked":"{}","lan":{},"off":{}}}"#,
+            json_escape(&self.id),
+            json_escape(&self.name),
+            json_escape(&self.secret),
+            json_escape(&self.masked()),
+            self.lan,
+            self.off
+        )
+    }
+}
+
 impl Default for ModuleConfig {
     fn default() -> Self {
         Self {
@@ -147,6 +185,9 @@ impl ModuleConfig {
     pub fn disable_file(&self) -> PathBuf {
         self.mod_dir.join("disable")
     }
+    pub fn module_prop_file(&self) -> PathBuf {
+        self.mod_dir.join("module.prop")
+    }
     pub fn magpie_bin(&self) -> PathBuf {
         if let Ok(v) = env::var("MAGPIE_BIN") {
             let t = v.trim();
@@ -164,6 +205,9 @@ impl ModuleConfig {
     }
     pub fn settings_file(&self) -> PathBuf {
         self.config_dir().join("magpie").join("settings.json")
+    }
+    pub fn caller_keys_file(&self) -> PathBuf {
+        self.config_dir().join("magpie").join("caller-keys.json")
     }
 
     pub fn ensure_dirs(&self) -> std::io::Result<()> {
@@ -187,15 +231,33 @@ impl ModuleConfig {
 
     pub fn read_token(&self) -> Option<String> {
         let raw = fs::read_to_string(self.token_file()).ok()?;
-        let tok: String = raw
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .collect();
+        let tok: String = raw.chars().filter(|c| !c.is_whitespace()).collect();
         if tok.is_empty() {
             None
         } else {
             Some(tok)
         }
+    }
+
+    pub fn read_module_prop(&self) -> (String, u32) {
+        let Ok(text) = fs::read_to_string(self.module_prop_file()) else {
+            return (env!("CARGO_PKG_VERSION").to_string(), 0);
+        };
+        let mut ver = env!("CARGO_PKG_VERSION").to_string();
+        let mut vc = 0u32;
+        for line in text.lines() {
+            if let Some(v) = line.strip_prefix("version=") {
+                let t = v.trim();
+                if !t.is_empty() {
+                    ver = t.to_string();
+                }
+            } else if let Some(v) = line.strip_prefix("versionCode=") {
+                if let Ok(n) = v.trim().parse::<u32>() {
+                    vc = n;
+                }
+            }
+        }
+        (ver, vc)
     }
 
     pub fn read_hotspot_only(&self) -> bool {
@@ -228,6 +290,13 @@ impl ModuleConfig {
         json_bool_field(&text, "lan").unwrap_or(false)
     }
 
+    pub fn read_local_key_required(&self) -> bool {
+        let Ok(text) = fs::read_to_string(self.settings_file()) else {
+            return false;
+        };
+        json_bool_field(&text, "localKey").unwrap_or(false)
+    }
+
     pub fn read_effective_gateway_port(&self) -> u16 {
         if let Ok(text) = fs::read_to_string(self.settings_file()) {
             if let Some(p) = json_u16_field(&text, "port") {
@@ -238,6 +307,105 @@ impl ModuleConfig {
         }
         self.gateway_port
     }
+
+    pub fn read_caller_keys(&self) -> Vec<CallerKey> {
+        let Ok(text) = fs::read_to_string(self.caller_keys_file()) else {
+            return Vec::new();
+        };
+        parse_caller_keys(&text)
+    }
+
+    /// Returns true if the user explicitly ran `magpie-ctl stop` during the
+    /// CURRENT boot session. After a phone reboot, boot_id changes so stale
+    /// stop markers are automatically cleared and the gateway always starts.
+    pub fn stopped_in_current_boot(&self) -> bool {
+        let Ok(content) = fs::read_to_string(self.stop_file()) else {
+            return false;
+        };
+        let saved = content.trim();
+        let cur = crate::process::read_boot_id();
+        if saved.is_empty() || cur.is_empty() {
+            return false;
+        }
+        if saved == cur {
+            true
+        } else {
+            let _ = fs::remove_file(self.stop_file());
+            false
+        }
+    }
+
+    pub fn mark_stopped_current_boot(&self) {
+        let _ = fs::create_dir_all(self.run_dir());
+        let bid = crate::process::read_boot_id();
+        let content = if bid.is_empty() {
+            "1\n".to_string()
+        } else {
+            format!("{bid}\n")
+        };
+        let _ = fs::write(self.stop_file(), content);
+    }
+}
+
+pub fn parse_caller_keys(json: &str) -> Vec<CallerKey> {
+    let mut keys = Vec::new();
+    for obj in split_top_level_objects(json) {
+        let secret = json_string_field(&obj, "secret").unwrap_or_default();
+        if secret.is_empty() {
+            continue;
+        }
+        let id = json_string_field(&obj, "id").unwrap_or_default();
+        let name = json_string_field(&obj, "name").unwrap_or_else(|| "Magpie".to_string());
+        let lan = json_bool_field(&obj, "lan").unwrap_or(false);
+        let off = json_bool_field(&obj, "off").unwrap_or(false);
+        keys.push(CallerKey {
+            id,
+            name,
+            secret,
+            lan,
+            off,
+        });
+    }
+    keys
+}
+
+pub fn split_top_level_objects(json: &str) -> Vec<String> {
+    let mut objs = Vec::new();
+    let mut depth = 0i32;
+    let mut in_str = false;
+    let mut escape = false;
+    let mut start: Option<usize> = None;
+    for (idx, ch) in json.char_indices() {
+        if in_str {
+            if escape {
+                escape = false;
+            } else if ch == '\\' {
+                escape = true;
+            } else if ch == '"' {
+                in_str = false;
+            }
+            continue;
+        }
+        match ch {
+            '"' => in_str = true,
+            '{' => {
+                if depth == 0 {
+                    start = Some(idx);
+                }
+                depth += 1;
+            }
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    if let Some(s) = start.take() {
+                        objs.push(json[s..=idx].to_string());
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    objs
 }
 
 pub fn android_ssl_cert_dir() -> Option<String> {
@@ -298,12 +466,52 @@ pub fn json_escape(s: &str) -> String {
     out
 }
 
+pub fn json_string_field(json: &str, key: &str) -> Option<String> {
+    let needle = format!("\"{key}\"");
+    let mut start = 0;
+    while let Some(pos) = json[start..].find(&needle) {
+        let after = json[start + pos + needle.len()..].trim_start();
+        if let Some(rest) = after.strip_prefix(':') {
+            let val = rest.trim_start();
+            if let Some(inner) = val.strip_prefix('"') {
+                let mut out = String::new();
+                let mut chars = inner.chars();
+                while let Some(c) = chars.next() {
+                    match c {
+                        '"' => return Some(out),
+                        '\\' => match chars.next()? {
+                            '"' => out.push('"'),
+                            '\\' => out.push('\\'),
+                            '/' => out.push('/'),
+                            'n' => out.push('\n'),
+                            'r' => out.push('\r'),
+                            't' => out.push('\t'),
+                            'u' => {
+                                let hex: String = chars.by_ref().take(4).collect();
+                                if let Ok(code) = u32::from_str_radix(&hex, 16) {
+                                    if let Some(u) = char::from_u32(code) {
+                                        out.push(u);
+                                    }
+                                }
+                            }
+                            other => out.push(other),
+                        },
+                        other => out.push(other),
+                    }
+                }
+            }
+            return None;
+        }
+        start += pos + needle.len();
+    }
+    None
+}
+
 pub fn json_bool_field(json: &str, key: &str) -> Option<bool> {
     let needle = format!("\"{key}\"");
     let mut start = 0;
     while let Some(pos) = json[start..].find(&needle) {
-        let after = &json[start + pos + needle.len()..];
-        let after = after.trim_start();
+        let after = json[start + pos + needle.len()..].trim_start();
         if let Some(rest) = after.strip_prefix(':') {
             let val = rest.trim_start();
             if val.starts_with("true") {
@@ -323,8 +531,7 @@ pub fn json_u16_field(json: &str, key: &str) -> Option<u16> {
     let needle = format!("\"{key}\"");
     let mut start = 0;
     while let Some(pos) = json[start..].find(&needle) {
-        let after = &json[start + pos + needle.len()..];
-        let after = after.trim_start();
+        let after = json[start + pos + needle.len()..].trim_start();
         if let Some(rest) = after.strip_prefix(':') {
             let digits: String = rest
                 .trim_start()
@@ -368,9 +575,31 @@ mod tests {
 
     #[test]
     fn parse_json_fields() {
-        assert_eq!(json_bool_field(r#"{"lan": true, "port": 3425}"#, "lan"), Some(true));
-        assert_eq!(json_bool_field(r#"{"hotspotOnly":false}"#, "hotspotOnly"), Some(false));
+        assert_eq!(
+            json_bool_field(r#"{"lan": true, "port": 3425}"#, "lan"),
+            Some(true)
+        );
+        assert_eq!(
+            json_bool_field(r#"{"hotspotOnly":false}"#, "hotspotOnly"),
+            Some(false)
+        );
         assert_eq!(json_u16_field(r#"{"port": 4321}"#, "port"), Some(4321));
         assert_eq!(json_u16_field(r#"{"port": 0}"#, "port"), Some(0));
+    }
+
+    #[test]
+    fn parse_caller_keys_array() {
+        let raw = r#"[
+          {"id":"k1","name":"Magpie","lan":true,"secret":"sk-magpie-key-abcdef123456"},
+          {"id":"k2","name":"Phone","off":true,"secret":"sk-magpie-key-999999888888","models":["openai/gpt-4o"]}
+        ]"#;
+        let keys = parse_caller_keys(raw);
+        assert_eq!(keys.len(), 2);
+        assert_eq!(keys[0].id, "k1");
+        assert!(keys[0].lan);
+        assert!(!keys[0].off);
+        assert_eq!(keys[0].secret, "sk-magpie-key-abcdef123456");
+        assert!(keys[1].off);
+        assert_eq!(keys[0].masked(), "sk-magpie-key-…123456");
     }
 }

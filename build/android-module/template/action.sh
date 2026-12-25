@@ -1,6 +1,7 @@
 #!/system/bin/sh
-# Action button handler: starts Magpie if stopped and opens the original Web UI.
+# Action button handler (play button): starts Magpie if stopped and opens the original Web UI.
 
+export PATH="/system/bin:/system/xbin:/vendor/bin:/data/adb/magisk:/data/adb/ksu/bin:/data/adb/ap/bin:${PATH:-}"
 MODDIR=${0%/*}
 export MODDIR
 CTL="$MODDIR/bin/magpie-ctl"
