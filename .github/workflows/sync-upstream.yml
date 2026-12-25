@@ -36,5 +36,5 @@ jobs:
           fi
           gh issue create --title "$TITLE" --body "检测到原版上游仓库 [yetone/magpie](https://github.com/yetone/magpie) 发布新版本：**${LATEST}**。
 
-- 发布说明：${URL}
-- 同步方式：合并上游 `main` 分支后，推送新的 `android-v*` 标签即可自动构建并推送模块更新（`update.json` 会自动同步，手机端模块卡片会出现更新按钮）。"
+          - 发布说明：${URL}
+          - 同步方式：合并上游 \`main\` 分支后，推送新的 \`android-v*\` 标签即可自动构建并推送模块更新（\`update.json\` 会自动同步，手机端模块卡片会出现更新按钮）。"
