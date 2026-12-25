@@ -4,76 +4,247 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>Magpie 快捷面板</title>
+<title>Magpie</title>
 <style>
-:root{--bg:#f4f4f5;--card:#fff;--line:#e4e4e7;--ink:#18181b;--muted:#52525b;--btn:#f4f4f5;--pri:#2563eb;--ok:#16a34a;--err:#dc2626;--sw:#d4d4d8}
-@media(prefers-color-scheme:dark){:root{--bg:#0f0f10;--card:#18181b;--line:#27272a;--ink:#f4f4f5;--muted:#a1a1aa;--btn:#27272a;--pri:#3b82f6;--ok:#22c55e;--err:#ef4444;--sw:#3f3f46}}
+:root{
+  --bg:#f2f2f4;
+  --card:#ffffff;
+  --line:rgba(0,0,0,.065);
+  --ink:#111113;
+  --muted:#71717a;
+  --soft:#f4f4f6;
+  --soft-h:#e9e9ee;
+  --seg:#ededf0;
+  --ok:#16a34a;
+  --err:#dc2626;
+  --inv-bg:#18181b;
+  --inv-ink:#ffffff;
+}
+@media(prefers-color-scheme:dark){
+  :root{
+    --bg:#09090b;
+    --card:#161619;
+    --line:rgba(255,255,255,.075);
+    --ink:#f4f4f5;
+    --muted:#8e8e93;
+    --soft:#222226;
+    --soft-h:#2c2c31;
+    --seg:#202024;
+    --ok:#22c55e;
+    --err:#ef4444;
+    --inv-bg:#f4f4f5;
+    --inv-ink:#09090b;
+  }
+}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow-x:hidden}
-.wrap{max-width:600px;margin:0 auto;padding:12px 12px calc(24px + env(safe-area-inset-bottom,0px))}
-.head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 2px 10px}
-.title{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600}
-.dot{width:9px;height:9px;border-radius:50%;background:var(--muted);flex-shrink:0}
-.dot.ok{background:var(--ok)}.dot.err{background:var(--err)}
-.lbl{font-size:12px;font-weight:600;color:var(--muted);margin:12px 4px 5px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-top:1px solid var(--line);min-height:46px}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--ink);
+  font:14px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Noto Sans SC",sans-serif;
+  overflow-x:hidden;
+}
+.wrap{
+  max-width:560px;
+  margin:0 auto;
+  padding:18px 16px calc(32px + env(safe-area-inset-bottom,0px));
+}
+.head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:2px 4px 16px;
+}
+.brand{min-width:0}
+.title{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  font-size:22px;
+  font-weight:700;
+  letter-spacing:-.02em;
+  line-height:1.15;
+}
+.dot{
+  width:8px;
+  height:8px;
+  border-radius:50%;
+  background:var(--muted);
+  flex-shrink:0;
+}
+.dot.ok{background:var(--ok)}
+.dot.err{background:var(--err)}
+.meta{
+  font-size:12px;
+  color:var(--muted);
+  margin-top:4px;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.acts{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  flex-shrink:0;
+}
+button{
+  font:500 12.5px/1 inherit;
+  height:32px;
+  padding:0 12px;
+  border-radius:999px;
+  border:0;
+  background:var(--soft);
+  color:var(--ink);
+  cursor:pointer;
+  white-space:nowrap;
+  transition:background .12s,opacity .12s;
+}
+button:active{background:var(--soft-h)}
+button:disabled{opacity:.45;cursor:default}
+button.pri{
+  background:var(--inv-bg);
+  color:var(--inv-ink);
+}
+button.ghost{
+  background:transparent;
+  color:var(--muted);
+  padding:0 8px;
+}
+button.ghost:active{background:var(--soft)}
+.lbl{
+  font-size:12px;
+  font-weight:500;
+  color:var(--muted);
+  margin:18px 10px 7px;
+}
+.card{
+  background:var(--card);
+  border-radius:16px;
+  overflow:hidden;
+}
+.seg{
+  display:flex;
+  padding:3px;
+  margin:12px 12px 4px;
+  background:var(--seg);
+  border-radius:11px;
+  gap:2px;
+}
+.seg button{
+  flex:1;
+  height:30px;
+  border-radius:8px;
+  background:transparent;
+  color:var(--muted);
+  font-size:12.5px;
+  font-weight:500;
+  padding:0 6px;
+}
+.seg button.on{
+  background:var(--card);
+  color:var(--ink);
+  font-weight:600;
+}
+.row{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  padding:13px 16px;
+  border-top:1px solid var(--line);
+}
 .row:first-child{border-top:0}
-.row.col{flex-direction:column;align-items:stretch;gap:6px}
 .main{flex:1;min-width:0}
-.t{font-size:13.5px;font-weight:500}
-.sub{font-size:12px;color:var(--muted);margin-top:2px;word-break:break-all}
-.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
-.codebox{display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:7px 9px}
-.codebox code{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
-.acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap;flex-shrink:0}
-button{font:500 12.5px inherit;min-height:32px;padding:0 10px;border-radius:7px;border:1px solid var(--line);background:var(--btn);color:var(--ink);cursor:pointer;white-space:nowrap}
-button:disabled{opacity:.5;cursor:default}
-button.pri{background:var(--pri);border-color:var(--pri);color:#fff}
-.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:10px 12px 2px;background:var(--bg)}
-.seg button{flex:1;border:0;border-radius:0;background:transparent;color:var(--muted);min-height:32px}
-.seg button+button{border-left:1px solid var(--line)}
-.seg button.on{background:var(--card);color:var(--ink);font-weight:600}
-.sw{position:relative;width:44px;height:24px;flex-shrink:0;display:inline-block}
-.sw input{opacity:0;width:0;height:0;position:absolute}
-.sl{position:absolute;inset:0;background:var(--sw);border-radius:24px;cursor:pointer}
-.sl:before{content:"";position:absolute;width:18px;height:18px;left:3px;top:3px;background:#fff;border-radius:50%;transition:transform .12s}
-.sw input:checked+.sl{background:var(--pri)}
-.sw input:checked+.sl:before{transform:translateX(20px)}
-input[type=search]{width:100%;height:36px;padding:0 10px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink);font:13px inherit}
-.pad{padding:10px 12px}
-.empty{padding:14px 12px;text-align:center;font-size:12.5px;color:var(--muted)}
-.tag{display:inline-block;font-size:11px;padding:1px 5px;border:1px solid var(--line);border-radius:4px;color:var(--muted);margin-left:5px}
-.tag.ok{color:var(--ok)}
-.models{max-height:240px;overflow-y:auto;border-top:1px solid var(--line)}
-.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#18181b;color:#fff;font-size:12.5px;padding:7px 14px;border-radius:8px;z-index:99;max-width:90vw}
+.name{
+  font-size:13.5px;
+  font-weight:600;
+  display:flex;
+  align-items:center;
+  gap:6px;
+}
+.sub{
+  font-size:12px;
+  color:var(--muted);
+  margin-top:2px;
+}
+.val{
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  font-size:12.5px;
+  color:var(--ink);
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.name+.val,.sub+.val{margin-top:4px}
+.tag{
+  font-size:10.5px;
+  font-weight:500;
+  color:var(--muted);
+  background:var(--soft);
+  padding:2px 6px;
+  border-radius:6px;
+}
+.search{
+  width:100%;
+  height:36px;
+  padding:0 12px;
+  border:0;
+  border-radius:10px;
+  background:var(--soft);
+  color:var(--ink);
+  font:13.5px inherit;
+  outline:none;
+}
+.search::placeholder{color:var(--muted)}
+.pad{padding:12px 12px 10px}
+.models{
+  max-height:240px;
+  overflow-y:auto;
+  border-top:1px solid var(--line);
+}
+.empty{
+  padding:20px 16px;
+  text-align:center;
+  font-size:12.5px;
+  color:var(--muted);
+}
+.tap{cursor:pointer}
+.tap:active{background:var(--soft)}
+.toast{
+  position:fixed;
+  left:50%;
+  bottom:calc(22px + env(safe-area-inset-bottom,0px));
+  transform:translateX(-50%);
+  background:var(--inv-bg);
+  color:var(--inv-ink);
+  font-size:12.5px;
+  font-weight:500;
+  padding:8px 16px;
+  border-radius:999px;
+  z-index:99;
+  max-width:88vw;
+}
 .toast[hidden]{display:none}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="head">
-    <div class="title"><span class="dot" id="dot"></span><span>Magpie 快捷面板</span></div>
+  <header class="head">
+    <div class="brand">
+      <div class="title"><span class="dot" id="dot"></span><span>Magpie</span></div>
+      <div class="meta" id="stMeta">读取中…</div>
+    </div>
     <div class="acts">
-      <button type="button" id="openOrigBtn">原版界面</button>
+      <button type="button" class="pri" id="startBtn" hidden>启动</button>
+      <button type="button" id="restartBtn" hidden>重启</button>
+      <button type="button" id="openOrigBtn">原版</button>
       <button type="button" id="refreshBtn">刷新</button>
     </div>
-  </div>
+  </header>
 
-  <div class="card">
-    <div class="row">
-      <div class="main">
-        <div class="t" id="stText">正在读取状态…</div>
-        <div class="sub mono" id="stMeta">-</div>
-      </div>
-      <div class="acts">
-        <button type="button" class="pri" id="startBtn" hidden>启动</button>
-        <button type="button" id="restartBtn" hidden>重启</button>
-      </div>
-    </div>
-  </div>
-
-  <div class="lbl">API 地址（点击复制）</div>
+  <div class="lbl">地址</div>
   <div class="card">
     <div class="seg" id="protoSeg">
       <button type="button" data-p="openai" class="on">OpenAI</button>
@@ -83,43 +254,31 @@ input[type=search]{width:100%;height:36px;padding:0 10px;border:1px solid var(--
     <div id="epList"></div>
   </div>
 
-  <div class="lbl">API Key（点击复制）</div>
+  <div class="lbl">密钥</div>
   <div class="card" id="keyList"></div>
 
-  <div class="lbl">模型名称（点击复制）</div>
+  <div class="lbl">模型</div>
   <div class="card">
-    <div class="pad"><input type="search" id="modelSearch" placeholder="搜索模型名称…"></div>
+    <div class="pad"><input class="search" type="search" id="modelSearch" placeholder="搜索"></div>
     <div class="models" id="modelList"></div>
   </div>
 
-  <div class="lbl">热点共享</div>
+  <div class="lbl">更新</div>
   <div class="card">
     <div class="row">
-      <div class="main"><div class="t">热点共享</div><div class="sub" id="hsSub">允许连接手机热点的设备调用网关</div></div>
-      <label class="sw"><input type="checkbox" id="lanSw"><span class="sl"></span></label>
-    </div>
-    <div class="row">
-      <div class="main"><div class="t">仅限热点设备</div><div class="sub">屏蔽普通 Wi-Fi 与蜂窝网络</div></div>
-      <label class="sw"><input type="checkbox" id="hoSw"><span class="sl"></span></label>
-    </div>
-  </div>
-
-  <div class="lbl">双更新（模块 + 原版上游）</div>
-  <div class="card">
-    <div class="row col">
       <div class="main">
-        <div class="t">模块更新</div>
-        <div class="sub mono" id="modUpdText">当前：-</div>
+        <div class="name">模块</div>
+        <div class="sub" id="modUpdText">-</div>
       </div>
       <div class="acts">
-        <button type="button" id="checkUpdBtn">检查更新</button>
-        <button type="button" class="pri" id="selfUpdBtn" hidden>一键更新</button>
+        <button type="button" id="checkUpdBtn">检查</button>
+        <button type="button" class="pri" id="selfUpdBtn" hidden>更新</button>
       </div>
     </div>
     <div class="row">
       <div class="main">
-        <div class="t">原版 Magpie 上游</div>
-        <div class="sub mono" id="upUpdText">未检查</div>
+        <div class="name">原版 Magpie</div>
+        <div class="sub" id="upUpdText">未检查</div>
       </div>
       <div class="acts">
         <button type="button" id="openUpBtn" hidden>查看</button>
@@ -137,7 +296,7 @@ input[type=search]{width:100%;height:36px;padding:0 10px;border:1px solid var(--
 
   function $(id){return document.getElementById(id)}
   function el(t,c,txt){var n=document.createElement(t);if(c)n.className=c;if(txt!=null)n.textContent=String(txt);return n}
-  function toast(m){var b=$("toast");b.textContent=m;b.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(function(){b.hidden=true},2000)}
+  function toast(m){var b=$("toast");b.textContent=m;b.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(function(){b.hidden=true},1800)}
 
   function copy(text){
     if(navigator.clipboard&&navigator.clipboard.writeText){
@@ -153,8 +312,8 @@ input[type=search]{width:100%;height:36px;padding:0 10px;border:1px solid var(--
       ta.style.position="fixed";ta.style.left="-9999px";
       document.body.appendChild(ta);ta.select();
       var ok=document.execCommand("copy");ta.remove();
-      toast(ok?"已复制":"复制失败，请长按复制");
-    }catch(_){toast("复制失败，请长按复制")}
+      toast(ok?"已复制":"复制失败");
+    }catch(_){toast("复制失败")}
   }
 
   function exec(cmd,timeoutMs){
@@ -178,21 +337,23 @@ input[type=search]{width:100%;height:36px;padding:0 10px;border:1px solid var(--
 
   function renderEndpoints(){
     var box=$("epList");box.replaceChildren();
-    if(!info){box.append(el("div","empty","暂无数据"));return}
+    if(!info){box.append(el("div","empty","-"));return}
     var list=[{label:"本机",url:info.localUrl||("http://127.0.0.1:"+(info.gatewayPort||3425))}];
     (info.endpoints||[]).forEach(function(ep){
-      var k=ep.kind==="hotspot"?"热点":ep.kind==="usb_tether"?"USB共享":ep.kind==="wifi"?"Wi-Fi":ep.kind==="tailscale"?"Tailscale":"网络";
+      var k=ep.kind==="hotspot"?"热点":ep.kind==="usb_tether"?"USB":ep.kind==="wifi"?"Wi-Fi":ep.kind==="tailscale"?"Tailscale":"局域网";
       list.push({label:k+" · "+ep.interface,url:ep.url});
     });
     list.forEach(function(item){
       var val=baseUrl(item.url);
-      var r=el("div","row col");
-      r.append(el("div","sub",item.label));
-      var cb=el("div","codebox");
-      cb.append(el("code","",val));
+      var r=el("div","row tap");
+      r.onclick=function(){copy(val)};
+      var m=el("div","main");
+      m.append(el("div","sub",item.label));
+      m.append(el("div","val",val));
       var b=el("button","","复制");b.type="button";
-      b.onclick=function(){copy(val)};
-      cb.append(b);r.append(cb);box.append(r);
+      b.onclick=function(e){e.stopPropagation();copy(val)};
+      r.append(m,b);
+      box.append(r);
     });
   }
 
@@ -201,31 +362,34 @@ input[type=search]{width:100%;height:36px;padding:0 10px;border:1px solid var(--
     var keys=(info&&info.keys)||[];
     if(keys.length===0){
       var r=el("div","row");
-      r.append(el("div","sub","暂无网关密钥"));
-      var mk=el("button","pri","新建密钥");mk.type="button";
+      r.append(el("div","sub","暂无密钥"));
+      var mk=el("button","pri","新建");mk.type="button";
       mk.onclick=async function(){
         mk.disabled=true;
         var res=await exec(CTL+" create-key Android",12000);
-        if(res.errno===0){toast("已创建密钥");applyData(res.stdout)}else{toast("创建失败")}
+        if(res.errno===0){toast("已创建");applyData(res.stdout)}else{toast("创建失败")}
         mk.disabled=false;
       };
       r.append(mk);box.append(r);return;
     }
     keys.forEach(function(k){
-      var r=el("div","row col");
-      var top=el("div","main");
-      var title=el("div","t");
-      title.append(el("span","",k.name||"Magpie"));
-      if(k.lan)title.append(el("span","tag","LAN"));
-      title.append(el("span","tag "+(k.off?"":"ok"),k.off?"停用":"启用"));
-      top.append(title);r.append(top);
-      var cb=el("div","codebox");
-      cb.append(el("code","",revealed[k.id]?k.secret:(k.masked||k.secret)));
-      var rv=el("button","",revealed[k.id]?"隐藏":"显示");rv.type="button";
-      rv.onclick=function(){revealed[k.id]=!revealed[k.id];renderKeys()};
-      var cp=el("button","pri","复制");cp.type="button";
-      cp.onclick=function(){copy(k.secret)};
-      cb.append(rv,cp);r.append(cb);box.append(r);
+      var r=el("div","row tap");
+      r.onclick=function(){copy(k.secret)};
+      var m=el("div","main");
+      var nm=el("div","name");
+      nm.append(el("span","",k.name||"Magpie"));
+      if(k.lan)nm.append(el("span","tag","LAN"));
+      if(k.off)nm.append(el("span","tag","停用"));
+      m.append(nm);
+      m.append(el("div","val",revealed[k.id]?k.secret:(k.masked||k.secret)));
+      var acts=el("div","acts");
+      var rv=el("button","ghost",revealed[k.id]?"隐藏":"显示");rv.type="button";
+      rv.onclick=function(e){e.stopPropagation();revealed[k.id]=!revealed[k.id];renderKeys()};
+      var cp=el("button","","复制");cp.type="button";
+      cp.onclick=function(e){e.stopPropagation();copy(k.secret)};
+      acts.append(rv,cp);
+      r.append(m,acts);
+      box.append(r);
     });
   }
 
@@ -235,70 +399,67 @@ input[type=search]{width:100%;height:36px;padding:0 10px;border:1px solid var(--
     var q=query.trim().toLowerCase();
     var list=q?all.filter(function(m){return m.toLowerCase().indexOf(q)!==-1}):all;
     if(list.length===0){
-      box.append(el("div","empty",info&&!info.running?"服务未运行，启动后显示模型":"暂无可用模型（请先在原版界面登录账号或添加服务商）"));
+      box.append(el("div","empty",info&&!info.running?"服务未运行":"暂无模型"));
       return;
     }
     list.slice(0,200).forEach(function(m){
-      var r=el("div","row");
-      r.append(el("div","main mono",m));
+      var r=el("div","row tap");
+      r.onclick=function(){copy(m)};
+      r.append(el("div","main val",m));
       var b=el("button","","复制");b.type="button";
-      b.onclick=function(){copy(m)};
-      r.append(b);box.append(r);
+      b.onclick=function(e){e.stopPropagation();copy(m)};
+      r.append(b);
+      box.append(r);
     });
   }
 
   function render(){
     if(!info)return;
     $("dot").className="dot "+(info.running?"ok":"err");
-    $("stText").textContent=info.running?(info.gatewayUp?"运行中":"UI 运行中（网关未就绪）"):"未运行";
-    var mem=info.rssBytes>0?(info.rssBytes/1048576).toFixed(0)+"MB":"-";
-    $("stMeta").textContent="PID "+(info.pid||"-")+" · RAM "+mem+" · "+info.version;
+    var mem=info.rssBytes>0?(info.rssBytes/1048576).toFixed(0)+" MB":"-";
+    var st=info.running?(info.gatewayUp?"运行中":"启动中"):"未运行";
+    $("stMeta").textContent=st+" · "+mem+" · "+info.version;
     $("startBtn").hidden=!!info.running;
     $("restartBtn").hidden=!info.running;
-    $("lanSw").checked=!!info.lan;
-    $("hoSw").checked=!!info.hotspotOnly;
-    var cs=(info.clients||[]).length;
-    $("hsSub").textContent=cs>0?"已连接 "+cs+" 台热点设备":"允许连接手机热点的设备调用网关";
-    $("modUpdText").textContent="当前："+(info.version||"-");
+    $("modUpdText").textContent=info.version||"-";
     renderEndpoints();renderKeys();renderModels();
   }
 
   function applyData(stdout){
-    try{info=JSON.parse(String(stdout||"").trim());render()}catch(_){toast("数据解析失败")}
+    try{info=JSON.parse(String(stdout||"").trim());render()}catch(_){toast("解析失败")}
   }
 
   async function refresh(){
     if(!hasKSU){
       $("dot").className="dot err";
-      $("stText").textContent="请在 KernelSU / APatch WebUI 中打开";
-      $("stMeta").textContent="或直接访问 http://127.0.0.1:3430";
+      $("stMeta").textContent="请在模块 WebUI 中打开";
       return;
     }
     var res=await exec(CTL+" quick-info",8000);
     if(res.errno===0&&res.stdout.trim()){applyData(res.stdout)}
-    else{$("dot").className="dot err";$("stText").textContent="读取失败";$("stMeta").textContent=(res.stderr||res.stdout||"unknown").slice(0,80)}
+    else{$("dot").className="dot err";$("stMeta").textContent="读取失败"}
   }
 
   async function checkUpdates(){
-    var btn=$("checkUpdBtn");btn.disabled=true;btn.textContent="检查中…";
+    var btn=$("checkUpdBtn");btn.disabled=true;btn.textContent="检查中";
     var res=await exec(CTL+" check-updates",18000);
-    btn.disabled=false;btn.textContent="检查更新";
-    if(res.errno!==0||!res.stdout.trim()){toast("检查更新失败");return}
-    var d={};try{d=JSON.parse(res.stdout.trim())}catch(_){toast("返回格式错误");return}
+    btn.disabled=false;btn.textContent="检查";
+    if(res.errno!==0||!res.stdout.trim()){toast("检查失败");return}
+    var d={};try{d=JSON.parse(res.stdout.trim())}catch(_){toast("格式错误");return}
     var curCode=info?Number(info.versionCode||0):0;
     if(d.module&&d.module.ok){
       var hasNew=Number(d.module.versionCode||0)>curCode;
-      $("modUpdText").textContent="当前："+(info?info.version:"-")+" · 最新："+d.module.version+(hasNew?"（有新版本）":"（已是最新）");
+      $("modUpdText").textContent=(info?info.version:"-")+" → "+d.module.version+(hasNew?"（新版本）":"（最新）");
       $("selfUpdBtn").hidden=!hasNew;
     }else{
-      $("modUpdText").textContent="检查失败："+((d.module&&d.module.error)||"network");
+      $("modUpdText").textContent="检查失败";
     }
     if(d.upstream&&d.upstream.ok){
       upstreamUrl=d.upstream.url||"";
-      $("upUpdText").textContent="最新："+(d.upstream.version||"-");
+      $("upUpdText").textContent=d.upstream.version||"-";
       $("openUpBtn").hidden=!upstreamUrl;
     }else{
-      $("upUpdText").textContent="检查失败："+((d.upstream&&d.upstream.error)||"network");
+      $("upUpdText").textContent="检查失败";
     }
   }
 
@@ -308,26 +469,12 @@ input[type=search]{width:100%;height:36px;padding:0 10px;border:1px solid var(--
     else{window.open("http://127.0.0.1:3430","_blank")}
   };
   $("startBtn").onclick=async function(){
-    var b=$("startBtn");b.disabled=true;toast("正在启动…");
+    var b=$("startBtn");b.disabled=true;toast("启动中…");
     await exec(CTL+" start",25000);b.disabled=false;refresh();
   };
   $("restartBtn").onclick=async function(){
-    var b=$("restartBtn");b.disabled=true;toast("正在重启…");
+    var b=$("restartBtn");b.disabled=true;toast("重启中…");
     await exec(CTL+" restart",25000);b.disabled=false;refresh();
-  };
-  $("lanSw").onchange=async function(e){
-    var on=e.target.checked;e.target.disabled=true;
-    var res=await exec(CTL+" hotspot "+(on?"on":"off"),12000);
-    e.target.disabled=false;
-    if(res.errno===0){toast(on?"已开启热点共享":"已关闭热点共享");refresh()}
-    else{e.target.checked=!on;toast("操作失败")}
-  };
-  $("hoSw").onchange=async function(e){
-    var on=e.target.checked;e.target.disabled=true;
-    var res=await exec(CTL+" hotspot status "+(on?"--hotspot-only":"--lan-all"),10000);
-    e.target.disabled=false;
-    if(res.errno===0){toast("已更新访问策略");refresh()}
-    else{e.target.checked=!on;toast("操作失败")}
   };
   $("protoSeg").onclick=function(e){
     var p=e.target&&e.target.dataset&&e.target.dataset.p;if(!p)return;
@@ -338,11 +485,11 @@ input[type=search]{width:100%;height:36px;padding:0 10px;border:1px solid var(--
   $("modelSearch").oninput=function(e){query=e.target.value||"";renderModels()};
   $("checkUpdBtn").onclick=checkUpdates;
   $("selfUpdBtn").onclick=async function(){
-    var b=$("selfUpdBtn");b.disabled=true;b.textContent="下载更新中…";
+    var b=$("selfUpdBtn");b.disabled=true;b.textContent="更新中";
     var res=await exec(CTL+" self-update",180000);
-    b.disabled=false;b.textContent="一键更新";
-    if(res.errno===0){toast("更新已安装，请重启手机生效")}
-    else{toast("更新失败："+(res.stderr||res.stdout||"").slice(0,60))}
+    b.disabled=false;b.textContent="更新";
+    if(res.errno===0){toast("已安装，重启生效")}
+    else{toast("更新失败")}
   };
   $("openUpBtn").onclick=function(){
     if(!upstreamUrl)return;

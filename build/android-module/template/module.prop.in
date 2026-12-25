@@ -3,5 +3,5 @@ name=Magpie AI Gateway
 version=@VERSION@
 versionCode=@VERSION_CODE@
 author=Magpie
-description=System-level AI gateway with original Magpie Web UI, fast quick-copy panel, Rust watchdog/firewall, and dual updates.
+description=系统级 AI 网关，保留原版 Magpie 界面，内置快捷面板、守护保活与双源更新。
 updateJson=https://raw.githubusercontent.com/ruiRun0916/magpie-root-module/main/update.json
