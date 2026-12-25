@@ -7,10 +7,10 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g., android-v0.1.0)'
+        description: 'Release tag (e.g., android-v0.2.0)'
         required: true
         type: string
-        default: 'android-v0.1.0'
+        default: 'android-v0.2.0'
 
 permissions:
   contents: write
@@ -28,6 +28,11 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+
+      - name: Install Rust musl target
+        run: |
+          rustup target add aarch64-unknown-linux-musl
+          echo "$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/^host: //p')/bin" >> "$GITHUB_PATH"
 
       - name: Resolve version
         id: ver
@@ -61,7 +66,7 @@ jobs:
           cat > /tmp/release-notes.md <<EOF
           ## Magpie Android Root Module ${MOD_VER}
 
-          基于 [yetone/magpie](https://github.com/yetone/magpie) 移植的可刷入 Android Root 模块（\`id=magpie_gateway\`），在手机上以轻量级系统服务运行 AI 网关。
+          保留 **100% 原版 Magpie 浏览器 Web 界面**（\`magpie web --gateway\`），并使用 **静态链接 Rust 控制与守护程序（\`magpie-ctl\`）** 管理开机自启、日志轮转、热点共享开关与 root \`iptables\`/\`ip6tables\` \`MAGPIE_IN\` 防火墙。
 
           ### 兼容环境
           - **Magisk v24–v28+**、**KernelSU / KernelSU Next**、**APatch**
@@ -69,12 +74,15 @@ jobs:
 
           ### 刷入与使用
           1. 下载下方 \`magpie-root-module-${MOD_VER}-arm64.zip\`，在 Magisk / KernelSU / APatch 中选择「从本地安装」刷入并重启。
-          2. **打开管理界面（WebUI）**：
-             - **KernelSU / APatch**：在模块列表点击「WebUI」。
-             - **Magisk**：在模块列表点击「操作（Action）」，自动启动服务并打开已鉴权的 \`http://127.0.0.1:3430\`。
+          2. **打开原版 Magpie Web UI**：
+             - **KernelSU / APatch**：在模块列表点击「WebUI」（自动跳转至原版 \`http://127.0.0.1:3430\`）。
+             - **Magisk**：在模块列表点击「操作（Action）」，自动启动服务并用浏览器打开已鉴权的原版界面。
              - 或手动访问 \`http://127.0.0.1:3430\` 并输入 \`/data/adb/magpie/web.token\` 中的访问令牌。
           3. **默认本机 API 地址**：\`http://127.0.0.1:3425\`（OpenAI \`/v1\`、Anthropic、Gemini）。
-          4. **热点共享开关**：在 WebUI「网关」页按需开启「热点共享」（可选「仅限热点设备」），自动创建网关密钥并通过 \`PeerFilter\` + \`iptables\`/\`ip6tables\` \`MAGPIE_IN\` 链限制访问。
+          4. **热点共享开关（Rust \`magpie-ctl\`）**：
+             - 开启并仅限热点设备：\`su -c "magpie-ctl hotspot on --hotspot-only"\`
+             - 开启并允许全部局域网：\`su -c "magpie-ctl hotspot on --lan-all"\`
+             - 关闭共享：\`su -c "magpie-ctl hotspot off"\`
 
           ### 校验信息（SHA-256）
           \`\`\`text

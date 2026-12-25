@@ -3,18 +3,13 @@
 
 MODDIR=${0%/*}
 export MODDIR
-
-if [ -r "$MODDIR/common/env.sh" ]; then
-  . "$MODDIR/common/env.sh"
-else
-  DATA_DIR="/data/adb/magpie"
-fi
+DATA_DIR="/data/adb/magpie"
 
 if [ -x "$MODDIR/bin/magpie-ctl" ]; then
   "$MODDIR/bin/magpie-ctl" stop >/dev/null 2>&1 || true
 fi
 
-# Fallback firewall cleanup even if binary is missing.
+# Fallback firewall cleanup if the binary is unavailable.
 for _bin in iptables ip6tables; do
   command -v "$_bin" >/dev/null 2>&1 || continue
   "$_bin" -w 5 -S INPUT 2>/dev/null | while IFS= read -r _line; do
@@ -32,7 +27,6 @@ done
 unset _bin _line _del
 
 rm -rf "$DATA_DIR/run"
-
 if [ -f "$DATA_DIR/.purge_on_uninstall" ]; then
   rm -rf "$DATA_DIR"
 fi

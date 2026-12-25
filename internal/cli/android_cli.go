@@ -70,6 +70,28 @@ func androidStartUp() {
 	}
 }
 
+// androidWebPrep applies Android root module defaults when `magpie web` runs:
+// initial GATEWAY_PORT when settings.Port is unset, and defense-in-depth
+// PeerFilter when android-gateway.json enables hotspotOnly.
+func androidWebPrep() {
+	if os.Getenv("MAGPIE_ADDR") == "" {
+		if raw := strings.TrimSpace(os.Getenv("GATEWAY_PORT")); raw != "" {
+			if p, err := strconv.Atoi(raw); err == nil && p > 0 && settings.CheckPort(p) == nil && p != settings.DefaultPort {
+				st := settings.Load()
+				if st.Port == 0 {
+					st.Port = p
+					_ = settings.Save(st)
+				}
+			}
+		}
+	}
+	if cfg := androidgw.LoadConfig(); cfg.HotspotOnly && settings.Load().LAN {
+		gateway.SetPeerFilter(gateway.PeerSubnetMatcher(true))
+	} else {
+		gateway.SetPeerFilter(nil)
+	}
+}
+
 func androidMemoryLimit() {
 	if os.Getenv("GOMEMLIMIT") == "" && runtime.GOOS == "android" {
 		const androidCap = 128 << 20

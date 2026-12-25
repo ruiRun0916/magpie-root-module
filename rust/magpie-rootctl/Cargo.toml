@@ -1,0 +1,17 @@
+[package]
+name = "magpie-rootctl"
+version = "0.2.0"
+edition = "2021"
+description = "Android root module supervisor, firewall manager, and CLI controller for Magpie"
+license = "MIT"
+
+[[bin]]
+name = "magpie-ctl"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

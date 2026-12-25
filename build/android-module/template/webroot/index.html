@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Magpie Web UI</title>
+<style>
+:root{--bg:#f4f4f5;--card:#fff;--line:#e4e4e7;--ink:#18181b;--muted:#52525b;--btn:#2563eb}
+@media(prefers-color-scheme:dark){:root{--bg:#0f0f10;--card:#18181b;--line:#27272a;--ink:#f4f4f5;--muted:#a1a1aa;--btn:#3b82f6}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.box{width:100%;max-width:360px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px;text-align:center}
+h1{margin:0 0 8px;font-size:16px;font-weight:600}
+p{margin:0 0 14px;color:var(--muted);font-size:13px;word-break:break-all}
+.row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+button,a{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 14px;border-radius:7px;border:1px solid var(--line);background:transparent;color:var(--ink);font:500 13px inherit;text-decoration:none;cursor:pointer}
+button.pri,a.pri{background:var(--btn);border-color:var(--btn);color:#fff}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>Magpie</h1>
+  <p id="msg">正在连接到原版 Magpie 浏览器界面…</p>
+  <div class="row" id="acts" hidden>
+    <button type="button" class="pri" id="startBtn">启动服务</button>
+    <button type="button" id="openBtn">打开原版界面</button>
+  </div>
+</div>
+<script>
+(function () {
+  var CTL = "/data/adb/modules/magpie_gateway/bin/magpie-ctl";
+  var msg = document.getElementById("msg");
+  var acts = document.getElementById("acts");
+  var startBtn = document.getElementById("startBtn");
+  var openBtn = document.getElementById("openBtn");
+  var lastUrl = "";
+
+  function ksuExec(cmd) {
+    return new Promise(function (resolve) {
+      var cb = "__magpie_cb_" + Math.random().toString(36).slice(2);
+      window[cb] = function (errno, stdout, stderr) {
+        delete window[cb];
+        resolve({ errno: Number(errno) || 0, stdout: stdout || "", stderr: stderr || "" });
+      };
+      try {
+        window.ksu.exec(cmd, "{}", cb);
+      } catch (e) {
+        delete window[cb];
+        resolve({ errno: 1, stdout: "", stderr: String(e) });
+      }
+    });
+  }
+
+  function hasKSU() {
+    return typeof window.ksu === "object" && window.ksu !== null && typeof window.ksu.exec === "function";
+  }
+
+  async function openOriginal(url) {
+    if (!url) return;
+    if (hasKSU()) {
+      await ksuExec(CTL + " open");
+    }
+    try { location.replace(url); } catch (_) {}
+  }
+
+  async function check() {
+    if (!hasKSU()) {
+      msg.textContent = "请在浏览器中打开 http://127.0.0.1:3430 并输入 /data/adb/magpie/web.token 中的访问令牌。";
+      openBtn.onclick = function () { location.href = "http://127.0.0.1:3430"; };
+      startBtn.hidden = true;
+      acts.hidden = false;
+      return;
+    }
+    var res = await ksuExec(CTL + " web-info");
+    if (res.errno !== 0 || !res.stdout.trim()) {
+      msg.textContent = "未能读取模块状态，请检查 magpie_gateway 是否已安装。";
+      acts.hidden = false;
+      return;
+    }
+    var info = {};
+    try { info = JSON.parse(res.stdout.trim()); } catch (_) {}
+    lastUrl = info.url || ("http://" + (info.uiAddr || "127.0.0.1:3430"));
+    if (info.running && info.url) {
+      msg.textContent = "正在打开原版 Magpie 界面：" + info.uiAddr;
+      startBtn.hidden = true;
+      acts.hidden = false;
+      openBtn.onclick = function () { openOriginal(lastUrl); };
+      location.replace(info.url);
+      return;
+    }
+    msg.textContent = "Magpie 服务当前未运行。";
+    startBtn.hidden = false;
+    acts.hidden = false;
+    openBtn.onclick = function () { openOriginal(lastUrl); };
+  }
+
+  startBtn.onclick = async function () {
+    startBtn.disabled = true;
+    msg.textContent = "正在启动 Magpie…";
+    await ksuExec(CTL + " start");
+    startBtn.disabled = false;
+    check();
+  };
+
+  check();
+})();
+</script>
+</body>
+</html>

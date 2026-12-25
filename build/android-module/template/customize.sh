@@ -2,35 +2,34 @@
 # Magisk / KernelSU / APatch installer hook for Magpie AI Gateway.
 
 SKIPUNZIP=0
-
 DATA_DIR="/data/adb/magpie"
 
-ui_print "- Magpie AI Gateway installer"
+ui_print "- Magpie AI Gateway installer (original Web UI + Rust rootctl)"
 ui_print "- Device arch: $ARCH (API $API)"
 
-if [ -f "$MODPATH/bin/magpie-arm64" ] || [ -f "$MODPATH/bin/magpie-amd64" ]; then
-  case "$ARCH" in
-    arm64)
-      if [ -f "$MODPATH/bin/magpie-arm64" ]; then
-        mv "$MODPATH/bin/magpie-arm64" "$MODPATH/bin/magpie"
-        rm -f "$MODPATH/bin/magpie-amd64"
-      else
-        abort "! This package does not contain an arm64 binary"
-      fi
-      ;;
-    x64|x86_64)
-      if [ -f "$MODPATH/bin/magpie-amd64" ]; then
-        mv "$MODPATH/bin/magpie-amd64" "$MODPATH/bin/magpie"
-        rm -f "$MODPATH/bin/magpie-arm64"
-      else
-        abort "! This package does not contain an amd64/x86_64 binary"
-      fi
-      ;;
-    *)
-      abort "! Unsupported architecture: $ARCH (supported: arm64, x86_64)"
-      ;;
-  esac
-elif [ -f "$MODPATH/bin/.arch" ]; then
+pick_arch_bin() {
+  _name="$1"
+  if [ -f "$MODPATH/bin/${_name}-arm64" ] || [ -f "$MODPATH/bin/${_name}-amd64" ]; then
+    case "$ARCH" in
+      arm64)
+        [ -f "$MODPATH/bin/${_name}-arm64" ] || abort "! Missing ${_name}-arm64"
+        mv "$MODPATH/bin/${_name}-arm64" "$MODPATH/bin/${_name}"
+        rm -f "$MODPATH/bin/${_name}-amd64"
+        ;;
+      x64|x86_64)
+        [ -f "$MODPATH/bin/${_name}-amd64" ] || abort "! Missing ${_name}-amd64"
+        mv "$MODPATH/bin/${_name}-amd64" "$MODPATH/bin/${_name}"
+        rm -f "$MODPATH/bin/${_name}-arm64"
+        ;;
+      *)
+        abort "! Unsupported architecture: $ARCH (supported: arm64, x86_64)"
+        ;;
+    esac
+  fi
+  unset _name
+}
+
+if [ -f "$MODPATH/bin/.arch" ]; then
   PKG_ARCH=$(cat "$MODPATH/bin/.arch" 2>/dev/null | tr -d '\r\n ')
   case "$ARCH:$PKG_ARCH" in
     arm64:arm64|x64:amd64|x86_64:amd64) ;;
@@ -40,9 +39,12 @@ elif [ -f "$MODPATH/bin/.arch" ]; then
   esac
 fi
 
-[ -f "$MODPATH/bin/magpie" ] || abort "! Missing bin/magpie binary"
+pick_arch_bin magpie
+pick_arch_bin magpie-ctl
 
-# Persistent private data directory outside module updates.
+[ -f "$MODPATH/bin/magpie" ] || abort "! Missing bin/magpie binary"
+[ -f "$MODPATH/bin/magpie-ctl" ] || abort "! Missing bin/magpie-ctl Rust binary"
+
 mkdir -p "$DATA_DIR" \
   "$DATA_DIR/home" \
   "$DATA_DIR/config" \
@@ -89,7 +91,7 @@ set_perm "$MODPATH/system/bin/magpie" 0 0 0755
 set_perm "$MODPATH/system/bin/magpie-ctl" 0 0 0755
 
 if [ ! -s "$DATA_DIR/web.token" ]; then
-  if "$MODPATH/bin/magpie" android-gateway ctl gen-token --file "$DATA_DIR/web.token" 2>/dev/null; then
+  if "$MODPATH/bin/magpie-ctl" gen-token --file "$DATA_DIR/web.token" 2>/dev/null; then
     ui_print "- Generated UI access token at $DATA_DIR/web.token"
   else
     _tok=$(od -An -tx1 -N16 /dev/urandom 2>/dev/null | tr -dc '0-9a-f')
@@ -100,7 +102,7 @@ if [ ! -s "$DATA_DIR/web.token" ]; then
       chmod 0600 "$DATA_DIR/web.token"
       ui_print "- Generated UI access token at $DATA_DIR/web.token"
     else
-      ui_print "- Token will be generated on first boot by service.sh"
+      ui_print "- Token will be generated on first boot by magpie-ctl"
     fi
     unset _tok
   fi
@@ -109,10 +111,9 @@ else
   ui_print "- Preserving existing $DATA_DIR/web.token"
 fi
 
-# Clear any previous manual stop marker on reinstall/upgrade.
 rm -f "$DATA_DIR/run/stopped"
 
 ui_print "- Data directory: $DATA_DIR"
+ui_print "- Original Magpie Web UI: http://127.0.0.1:3430"
 ui_print "- Gateway API: http://127.0.0.1:3425"
-ui_print "- WebUI: tap Action (Magisk) or WebUI (KernelSU/APatch)"
 ui_print "- CLI: su -c magpie-ctl status | hotspot on | logs"

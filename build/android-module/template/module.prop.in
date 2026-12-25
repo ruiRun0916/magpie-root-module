@@ -3,4 +3,4 @@ name=Magpie AI Gateway
 version=@VERSION@
 versionCode=@VERSION_CODE@
 author=Magpie
-description=Lightweight system-level AI gateway with hotspot sharing toggle and clean local WebUI.
+description=System-level AI gateway with the original Magpie Web UI, Rust root supervisor/CLI, and hotspot sharing firewall.
